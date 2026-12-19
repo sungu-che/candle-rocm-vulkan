@@ -17,7 +17,9 @@ fn test_hip_set_device() {
 
 #[test]
 fn test_hip_malloc_free() {
-    unsafe { hipSetDevice(0); }
+    unsafe {
+        hipSetDevice(0);
+    }
     let mut ptr: *mut std::ffi::c_void = ptr::null_mut();
     let size = 1024 * 1024; // 1MB
     let err = unsafe { hipMalloc(&mut ptr, size) };
@@ -30,7 +32,9 @@ fn test_hip_malloc_free() {
 
 #[test]
 fn test_hip_memcpy_roundtrip() {
-    unsafe { hipSetDevice(0); }
+    unsafe {
+        hipSetDevice(0);
+    }
 
     let data: Vec<f32> = (0..256).map(|i| i as f32).collect();
     let bytes = data.len() * std::mem::size_of::<f32>();
@@ -39,7 +43,12 @@ fn test_hip_memcpy_roundtrip() {
     unsafe {
         assert_eq!(hipMalloc(&mut d_ptr, bytes), HIP_SUCCESS);
         assert_eq!(
-            hipMemcpy(d_ptr, data.as_ptr() as *const _, bytes, hipMemcpyKind::hipMemcpyHostToDevice),
+            hipMemcpy(
+                d_ptr,
+                data.as_ptr() as *const _,
+                bytes,
+                hipMemcpyKind::hipMemcpyHostToDevice
+            ),
             HIP_SUCCESS
         );
     }
@@ -47,7 +56,12 @@ fn test_hip_memcpy_roundtrip() {
     let mut result = vec![0.0f32; 256];
     unsafe {
         assert_eq!(
-            hipMemcpy(result.as_mut_ptr() as *mut _, d_ptr, bytes, hipMemcpyKind::hipMemcpyDeviceToHost),
+            hipMemcpy(
+                result.as_mut_ptr() as *mut _,
+                d_ptr,
+                bytes,
+                hipMemcpyKind::hipMemcpyDeviceToHost
+            ),
             HIP_SUCCESS
         );
         hipFree(d_ptr);
@@ -58,7 +72,9 @@ fn test_hip_memcpy_roundtrip() {
 
 #[test]
 fn test_hip_device_properties() {
-    unsafe { hipSetDevice(0); }
+    unsafe {
+        hipSetDevice(0);
+    }
     let mut prop = std::mem::MaybeUninit::<hipDeviceProp_t>::zeroed();
     let err = unsafe { hipGetDeviceProperties(prop.as_mut_ptr(), 0) };
     assert_eq!(err, HIP_SUCCESS, "hipGetDeviceProperties failed");

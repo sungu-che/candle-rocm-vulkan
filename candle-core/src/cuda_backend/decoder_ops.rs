@@ -352,7 +352,8 @@ impl CudaStorage {
         let dtype = self.dtype();
         let kname = rope_kv_write_name(dtype)?;
         let dev = &self.device;
-        let q_elems = (args.b as usize) * (args.t as usize) * (args.hq as usize) * (args.d as usize);
+        let q_elems =
+            (args.b as usize) * (args.t as usize) * (args.hq as usize) * (args.d as usize);
         let mut q_out = alloc(dev, dtype, q_elems)?;
         if args.b > 0 && args.t > 0 && (args.hq + args.hkv) > 0 && args.d > 0 {
             let func = dev.decoder_op_func(kname)?;
@@ -598,7 +599,8 @@ impl CudaStorage {
         let dtype = self.dtype();
         let sfx = dtype_suffix(dtype)?;
         let dev = &self.device;
-        let q_elems = (args.b as usize) * (args.t as usize) * (args.hq as usize) * (args.d as usize);
+        let q_elems =
+            (args.b as usize) * (args.t as usize) * (args.hq as usize) * (args.d as usize);
         let mut q_out = alloc(dev, dtype, q_elems)?;
         if args.b > 0 && args.t > 0 && (args.hq + args.hkv) > 0 && args.d > 0 {
             let func = dev.decoder_op_func(&format!("rope_kv_write_indirect_{sfx}"))?;

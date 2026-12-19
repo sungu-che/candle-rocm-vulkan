@@ -957,7 +957,9 @@ impl candle::CustomOp3 for LayerNorm {
 
         use candle::backend::BackendStorage;
         let dt = s1.dtype();
-        if matches!(dt, DType::F32 | DType::F16 | DType::BF16) && s2.dtype() == dt && s3.dtype() == dt
+        if matches!(dt, DType::F32 | DType::F16 | DType::BF16)
+            && s2.dtype() == dt
+            && s3.dtype() == dt
         {
             let o1 = match l1.contiguous_offsets() {
                 None => candle::bail!("input has to be contiguous"),
@@ -973,7 +975,9 @@ impl candle::CustomOp3 for LayerNorm {
             };
             let el = l1.shape().elem_count();
             let dims = l1.shape().dims();
-            let dim_m1 = *dims.last().ok_or_else(|| candle::Error::Msg("layernorm: empty shape".into()))?;
+            let dim_m1 = *dims
+                .last()
+                .ok_or_else(|| candle::Error::Msg("layernorm: empty shape".into()))?;
             let n_rows = if dim_m1 == 0 { 0 } else { el / dim_m1 };
             let dst = s1.layernorm_2p(o1, s2, o2, s3, o3, n_rows, dim_m1, self.eps)?;
             return Ok((dst, l1.shape().clone()));

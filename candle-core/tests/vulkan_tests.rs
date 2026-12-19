@@ -910,7 +910,10 @@ fn gguf_load_on_device() -> Result<()> {
         .max_all()?
         .to_scalar::<f32>()?;
     let diff = d_ref.min(d_exact);
-    assert!(diff < 1e-4, "gguf qmatmul diff {diff} (ref={d_ref}, exact={d_exact})");
+    assert!(
+        diff < 1e-4,
+        "gguf qmatmul diff {diff} (ref={d_ref}, exact={d_exact})"
+    );
     let b = t2.dequantize(&dev)?;
     assert!(b.device().is_vulkan());
     assert_close(&b, &w2, "f32 gguf tensor")?;
@@ -1060,7 +1063,11 @@ fn buffer_pool_reuse_and_trim() -> Result<()> {
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    assert!(emptied, "trim_memory_pool left {} pooled bytes", v.pooled_bytes());
+    assert!(
+        emptied,
+        "trim_memory_pool left {} pooled bytes",
+        v.pooled_bytes()
+    );
     Ok(())
 }
 
@@ -1076,12 +1083,17 @@ fn many_live_buffers_keep_their_contents() -> Result<()> {
         let n = 64 + (i % 7) * 1000;
         ts.push(Tensor::full(i as f32, n, &dev)?);
     }
-    let slabs = std::env::var("CANDLE_VULKAN_SLAB").map(|v| v == "1").unwrap_or(false);
+    let slabs = std::env::var("CANDLE_VULKAN_SLAB")
+        .map(|v| v == "1")
+        .unwrap_or(false);
     if slabs {
         let grown = v.live_allocations().saturating_sub(before);
         assert!(grown < 60, "{grown} allocations for 300 buffers");
     }
-    let sums: Vec<f32> = ts.iter().map(|t| t.sum_all()?.to_scalar::<f32>()).collect::<Result<_>>()?;
+    let sums: Vec<f32> = ts
+        .iter()
+        .map(|t| t.sum_all()?.to_scalar::<f32>())
+        .collect::<Result<_>>()?;
     for (i, s) in sums.iter().enumerate() {
         let n = 64 + (i % 7) * 1000;
         assert_eq!(*s, (i * n) as f32, "buffer {i}");
@@ -1120,7 +1132,10 @@ fn dummy_dtypes_load_and_fail_fast() -> Result<()> {
 fn same_bits(a: &Tensor, b: &Tensor) -> Result<bool> {
     let a: Vec<f32> = a.flatten_all()?.to_vec1()?;
     let b: Vec<f32> = b.flatten_all()?.to_vec1()?;
-    Ok(a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.to_bits() == y.to_bits()))
+    Ok(a.len() == b.len()
+        && a.iter()
+            .zip(b.iter())
+            .all(|(x, y)| x.to_bits() == y.to_bits()))
 }
 
 /// `scoped_exec_mode(Host | Gpu)`: a row's result does not depend on how many rows the call
@@ -1175,8 +1190,14 @@ fn fixed_exec_modes_are_batch_invariant() -> Result<()> {
             "{mode:?}: batched activation matmul depends on the batch size"
         );
         if mode == shaders::ExecMode::Host {
-            assert!(same_bits(&full, &cpu_lin)?, "Host mode differs from the CPU backend");
-            assert!(same_bits(&att4, &cpu_att)?, "Host mode differs from the CPU backend (attention)");
+            assert!(
+                same_bits(&full, &cpu_lin)?,
+                "Host mode differs from the CPU backend"
+            );
+            assert!(
+                same_bits(&att4, &cpu_att)?,
+                "Host mode differs from the CPU backend (attention)"
+            );
         } else {
             assert_close(&full, &cpu_lin, "Gpu mode dense matmul vs CPU")?;
             assert_close(&att4, &cpu_att, "Gpu mode activation matmul vs CPU")?;
@@ -1195,7 +1216,10 @@ fn vulkan_async_batching_reduces_submits() -> Result<()> {
     let _guard = MODE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dev = vulkan();
     if dev.as_vulkan_device()?.is_cpu_device()
-        && std::env::var("CANDLE_VULKAN_TEST_FORCE_FUSED").ok().as_deref() != Some("1")
+        && std::env::var("CANDLE_VULKAN_TEST_FORCE_FUSED")
+            .ok()
+            .as_deref()
+            != Some("1")
     {
         eprintln!("skipping vulkan_async_batching_reduces_submits on CPU Vulkan device (set CANDLE_VULKAN_TEST_FORCE_FUSED=1 to force)");
         return Ok(());
@@ -1238,7 +1262,12 @@ fn vulkan_quant_batching_trim_and_multithread_safety() -> Result<()> {
     let _guard = MODE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dev = vulkan();
     let is_cpu = dev.as_vulkan_device()?.is_cpu_device();
-    if is_cpu && std::env::var("CANDLE_VULKAN_TEST_FORCE_FUSED").ok().as_deref() != Some("1") {
+    if is_cpu
+        && std::env::var("CANDLE_VULKAN_TEST_FORCE_FUSED")
+            .ok()
+            .as_deref()
+            != Some("1")
+    {
         return Ok(());
     }
     let w = randn(&[64, 256], DType::F32)?;
@@ -1259,7 +1288,10 @@ fn vulkan_quant_batching_trim_and_multithread_safety() -> Result<()> {
     }
     // Call trim_memory_pool while batch is open — must flush safely before freeing pool (P3a-F04)
     dev.as_vulkan_device()?.trim_memory_pool()?;
-    let ref_host = last.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
+    let ref_host = last
+        .to_device(&Device::Cpu)?
+        .flatten_all()?
+        .to_vec1::<f32>()?;
     let sub_delta = shaders::submit_count() - sub_before;
     assert!(
         sub_delta <= 3,
@@ -1267,7 +1299,11 @@ fn vulkan_quant_batching_trim_and_multithread_safety() -> Result<()> {
     );
 
     // Multi-threaded record + drop + read parity against single-threaded bits (P3a-F01)
-    let single_out = qmm.forward(&x)?.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
+    let single_out = qmm
+        .forward(&x)?
+        .to_device(&Device::Cpu)?
+        .flatten_all()?
+        .to_vec1::<f32>()?;
     let qmm = std::sync::Arc::new(qmm);
     let handles: Vec<_> = (0..4)
         .map(|_| {
@@ -1280,7 +1316,10 @@ fn vulkan_quant_batching_trim_and_multithread_safety() -> Result<()> {
                     let tmp = qmm_c.forward(&x_c)?;
                     let tmp2 = qmm_c.forward(&x_c)?;
                     drop(tmp);
-                    acc = tmp2.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
+                    acc = tmp2
+                        .to_device(&Device::Cpu)?
+                        .flatten_all()?
+                        .to_vec1::<f32>()?;
                 }
                 let _ = dev_c;
                 Ok(acc)
@@ -1368,7 +1407,10 @@ fn vulkan_gdn_2stage_and_gated_rmsnorm() -> Result<()> {
     let _guard = MODE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dev = vulkan();
     if dev.as_vulkan_device()?.is_cpu_device()
-        && std::env::var("CANDLE_VULKAN_TEST_FORCE_FUSED").ok().as_deref() != Some("1")
+        && std::env::var("CANDLE_VULKAN_TEST_FORCE_FUSED")
+            .ok()
+            .as_deref()
+            != Some("1")
     {
         return Ok(());
     }
@@ -1424,15 +1466,19 @@ fn vulkan_gdn_2stage_and_gated_rmsnorm() -> Result<()> {
             };
             let o_err = (vk_out.out.to_device(&Device::Cpu)?.to_dtype(DType::F32)?
                 - ref_out.out.to_dtype(DType::F32)?)?
-                .abs()?
-                .max_all()?
-                .to_scalar::<f32>()?;
-            let s_err = (vk_out.recurrent_state.to_device(&Device::Cpu)? - &ref_out.recurrent_state)?
+            .abs()?
+            .max_all()?
+            .to_scalar::<f32>()?;
+            let s_err = (vk_out.recurrent_state.to_device(&Device::Cpu)?
+                - &ref_out.recurrent_state)?
                 .abs()?
                 .max_all()?
                 .to_scalar::<f32>()?;
             assert!(o_err < tol, "vulkan GDN dk={dk} {dtype:?} out err={o_err}");
-            assert!(s_err < tol, "vulkan GDN dk={dk} {dtype:?} state err={s_err}");
+            assert!(
+                s_err < tol,
+                "vulkan GDN dk={dk} {dtype:?} state err={s_err}"
+            );
 
             // Also test fused_gated_rms_norm
             let z = randn(&[bsz, t, hv, cfg.head_v_dim], dtype)?;
@@ -1446,10 +1492,13 @@ fn vulkan_gdn_2stage_and_gated_rmsnorm() -> Result<()> {
             )?;
             let g_err = (g_vk.to_device(&Device::Cpu)?.to_dtype(DType::F32)?
                 - g_ref.to_dtype(DType::F32)?)?
-                .abs()?
-                .max_all()?
-                .to_scalar::<f32>()?;
-            assert!(g_err < tol, "vulkan gated_rms_norm dk={dk} {dtype:?} err={g_err}");
+            .abs()?
+            .max_all()?
+            .to_scalar::<f32>()?;
+            assert!(
+                g_err < tol,
+                "vulkan gated_rms_norm dk={dk} {dtype:?} err={g_err}"
+            );
         }
     }
     Ok(())

@@ -280,7 +280,10 @@ impl RocmStorage {
             let n_tiles = v_valid.div_ceil(lmh::LM_DECODE_BN as usize);
             let ps_bytes = (m * n_tiles).max(1) * 7 * 4;
             let f1 = dev.get_func(Module::LmHeadArgmax, &format!("lm_bank_top2_stage1_{sfx}"))?;
-            let f2 = dev.get_func(Module::LmHeadArgmax, &format!("lm_bank_top2_stage2_cs_{sfx}"))?;
+            let f2 = dev.get_func(
+                Module::LmHeadArgmax,
+                &format!("lm_bank_top2_stage2_cs_{sfx}"),
+            )?;
             let _ws = dev.workspace_ensure("lm_head_parts", ps_bytes)?;
             let part_stats = _ws.as_ptr();
 

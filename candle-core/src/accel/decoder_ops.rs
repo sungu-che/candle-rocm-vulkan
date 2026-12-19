@@ -134,7 +134,8 @@ pub fn cody_waite_sincos_f32(pos: u32, inv_freq: f32) -> (f32, f32) {
     let c1 = p_lo * w_hi;
     let e1 = p_lo.mul_add(w_hi, -c1);
 
-    let mut cyc = (c0 - c0.floor()) + (c1 - c1.floor()) + (e0 + e1 + p_hi.mul_add(w_lo, p_lo * w_lo));
+    let mut cyc =
+        (c0 - c0.floor()) + (c1 - c1.floor()) + (e0 + e1 + p_hi.mul_add(w_lo, p_lo * w_lo));
     cyc -= cyc.floor();
     if cyc > 0.5 {
         cyc -= 1.0;
@@ -174,7 +175,11 @@ pub fn fwht32_blocks_inplace(data: &mut [f32]) {
 /// Returns `(fp8_codes, scales)` matching `res_rmsnorm_hadamard_fp8_*` / `silu_mul_hadamard_fp8_*`.
 pub fn hadamard32_quant_fp8_cpu(values: &[f32]) -> (Vec<u8>, Vec<f32>) {
     use super::formats::f32_to_e4m3;
-    assert_eq!(values.len() % 32, 0, "hadamard32_quant_fp8_cpu: length must be a multiple of 32");
+    assert_eq!(
+        values.len() % 32,
+        0,
+        "hadamard32_quant_fp8_cpu: length must be a multiple of 32"
+    );
     let mut rot = values.to_vec();
     fwht32_blocks_inplace(&mut rot);
     let n_blks = rot.len() / 32;
@@ -185,7 +190,11 @@ pub fn hadamard32_quant_fp8_cpu(values: &[f32]) -> (Vec<u8>, Vec<f32>) {
         for &v in blk {
             amax = amax.max(v.abs());
         }
-        let scale = if amax > 0.0 { amax * (1.0 / 448.0) } else { 1.0 };
+        let scale = if amax > 0.0 {
+            amax * (1.0 / 448.0)
+        } else {
+            1.0
+        };
         let inv_scale = if amax > 0.0 { 448.0 / amax } else { 0.0 };
         scales.push(scale);
         for &v in blk {
@@ -320,7 +329,10 @@ pub fn cpu_wan_rmsnorm_rope3d_fwd_f32(
     let mut zbuf = vec![0f32; d];
     for row in 0..rows {
         let base = row * d;
-        let sq: f64 = x[base..base + d].iter().map(|&v| (v as f64) * (v as f64)).sum();
+        let sq: f64 = x[base..base + d]
+            .iter()
+            .map(|&v| (v as f64) * (v as f64))
+            .sum();
         let inv_rms = (1.0 / (sq / d as f64 + eps as f64).sqrt()) as f32;
         inv_rms_out[row] = inv_rms;
         for c in 0..d {
@@ -378,7 +390,10 @@ pub fn cpu_wan_rmsnorm_rope3d_bwd_f32(
             dzbuf[2 * pair] = gy0 * cv + gy1 * sv;
             dzbuf[2 * pair + 1] = gy1 * cv - gy0 * sv;
         }
-        let sq: f64 = x[base..base + d].iter().map(|&v| (v as f64) * (v as f64)).sum();
+        let sq: f64 = x[base..base + d]
+            .iter()
+            .map(|&v| (v as f64) * (v as f64))
+            .sum();
         let inv_rms = (1.0 / (sq / d as f64 + eps as f64).sqrt()) as f32;
         let mut dot_gx = 0.0f64;
         for c in 0..d {
@@ -588,7 +603,11 @@ mod tests {
             .map(|(i, &c)| e4m3_to_f32(c) * scales[i / 32])
             .collect();
         fwht32_blocks_inplace(&mut deq);
-        let dot: f64 = x.iter().zip(deq.iter()).map(|(&a, &b)| a as f64 * b as f64).sum();
+        let dot: f64 = x
+            .iter()
+            .zip(deq.iter())
+            .map(|(&a, &b)| a as f64 * b as f64)
+            .sum();
         let nx: f64 = x.iter().map(|&a| (a as f64).powi(2)).sum::<f64>().sqrt();
         let nd: f64 = deq.iter().map(|&b| (b as f64).powi(2)).sum::<f64>().sqrt();
         let cos = dot / (nx * nd);

@@ -978,14 +978,22 @@ fn buffer_cache_reuses_freed_buffers_and_trim_releases_them() -> Result<()> {
     }
     let ord = r.ordinal() as i32;
     if std::env::var_os("CANDLE_ROCM_ALLOC_CACHE_MB").is_none() {
-        assert_eq!(hipmem::cache_limit(), 256 * MIB, "default CANDLE_ROCM_ALLOC_CACHE_MB is not 256");
+        assert_eq!(
+            hipmem::cache_limit(),
+            256 * MIB,
+            "default CANDLE_ROCM_ALLOC_CACHE_MB is not 256"
+        );
     }
     if hipmem::cache_limit() == 0 {
         println!("[rocm-mem] [cache] CANDLE_ROCM_ALLOC_CACHE_MB=0: cache off");
         return Ok(());
     }
     dev.trim_memory_pool(0)?;
-    assert_eq!(hipmem::cached_bytes(ord), 0, "trim_memory_pool(0) left buffers in the cache");
+    assert_eq!(
+        hipmem::cached_bytes(ord),
+        0,
+        "trim_memory_pool(0) left buffers in the cache"
+    );
 
     let bytes = 8 * MIB;
     let t = Tensor::zeros(bytes / 4, DType::F32, &dev)?;
@@ -994,16 +1002,30 @@ fn buffer_cache_reuses_freed_buffers_and_trim_releases_them() -> Result<()> {
     let cached = hipmem::cached_bytes(ord);
     assert_eq!(cached, bytes, "the freed 8 MiB buffer is not in the cache");
     let idle = dev.pool_idle_bytes()?;
-    assert!(idle >= bytes, "pool_idle_bytes {idle} does not count the cached buffer");
+    assert!(
+        idle >= bytes,
+        "pool_idle_bytes {idle} does not count the cached buffer"
+    );
 
     // Same size class: taken back from the cache, no new pool allocation.
     let pool_before = hipmem::default_pool_usage(ord).w()?;
     let t = Tensor::ones(bytes / 4, DType::F32, &dev)?;
-    assert_eq!(hipmem::cached_bytes(ord), 0, "the allocation did not reuse the cached buffer");
+    assert_eq!(
+        hipmem::cached_bytes(ord),
+        0,
+        "the allocation did not reuse the cached buffer"
+    );
     let pool_after = hipmem::default_pool_usage(ord).w()?;
-    assert_eq!(pool_after.1, pool_before.1, "the pool handed out new memory although a cached buffer fit");
+    assert_eq!(
+        pool_after.1, pool_before.1,
+        "the pool handed out new memory although a cached buffer fit"
+    );
     let v: Vec<f32> = t.narrow(0, 0, 4)?.to_vec1()?;
-    assert_eq!(v, vec![1.0; 4], "reused buffer holds stale data after Tensor::ones");
+    assert_eq!(
+        v,
+        vec![1.0; 4],
+        "reused buffer holds stale data after Tensor::ones"
+    );
     drop(t);
 
     // Above the limit: freed as before instead of cached.
@@ -1012,7 +1034,11 @@ fn buffer_cache_reuses_freed_buffers_and_trim_releases_them() -> Result<()> {
     dev.synchronize()?;
     let held = hipmem::cached_bytes(ord);
     drop(t);
-    assert_eq!(hipmem::cached_bytes(ord), held, "a buffer above the cache limit was cached");
+    assert_eq!(
+        hipmem::cached_bytes(ord),
+        held,
+        "a buffer above the cache limit was cached"
+    );
 
     // Decode-like loop: same shapes every step, no growth of the cache beyond one step's buffers.
     let x = Tensor::ones((32, 128), DType::F32, &dev)?;
@@ -1027,10 +1053,17 @@ fn buffer_cache_reuses_freed_buffers_and_trim_releases_them() -> Result<()> {
         mib(hipmem::cache_limit() as u64),
         mib(after_loop as u64)
     );
-    assert!(after_loop <= bytes + MIB, "the cache grew over a loop of identical steps");
+    assert!(
+        after_loop <= bytes + MIB,
+        "the cache grew over a loop of identical steps"
+    );
 
     dev.trim_memory_pool(0)?;
-    assert_eq!(hipmem::cached_bytes(ord), 0, "trim_memory_pool(0) did not release the cache");
+    assert_eq!(
+        hipmem::cached_bytes(ord),
+        0,
+        "trim_memory_pool(0) did not release the cache"
+    );
     Ok(())
 }
 
@@ -1083,7 +1116,10 @@ fn pinned_upload_download_round_trip_and_ordering() -> Result<()> {
     let sevens = (Tensor::ones(n, DType::F32, &dev)? * 7.)?;
     dst.slice_set(&sevens, 0, 0)?;
     let up = with_rocm_storage(&dst, |s| copy.upload(&host, 0, s, 0, bytes))?;
-    println!("[rocm-offload] upload complete right after queuing: {}", up.is_complete());
+    println!(
+        "[rocm-offload] upload complete right after queuing: {}",
+        up.is_complete()
+    );
     up.wait_on_compute(&r)?;
     let got = dst.to_vec1::<f32>()?;
     assert_eq!(got, pattern, "upload not ordered after the compute writes");
@@ -1099,7 +1135,10 @@ fn pinned_upload_download_round_trip_and_ordering() -> Result<()> {
     assert!(down.is_complete());
     let got = bytes_f32(out.as_slice());
     let want: Vec<f32> = pattern.iter().map(|v| v * 2.).collect();
-    assert_eq!(got, want, "download not ordered after the compute that produced it");
+    assert_eq!(
+        got, want,
+        "download not ordered after the compute that produced it"
+    );
     drop(busy);
 
     // Partial ranges at byte offsets, and reuse of the staging buffer.
@@ -1130,7 +1169,10 @@ fn pinned_upload_download_round_trip_and_ordering() -> Result<()> {
             *w = 0.;
         }
     }
-    assert_eq!(got, want, "the copy saw writes queued after its event was dropped");
+    assert_eq!(
+        got, want,
+        "the copy saw writes queued after its event was dropped"
+    );
     assert_eq!(reused.narrow(0, 0, 4)?.to_vec1::<f32>()?, vec![-1.; 4]);
     drop(busy);
 

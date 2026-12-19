@@ -400,7 +400,9 @@ pub(crate) fn read(dev: &VulkanDevice, src: &GpuBuf, offset: usize, out: &mut [u
         if dev.ctx().has_pending_gpu_work.load(Ordering::Acquire) {
             shaders::flush(dev)?;
         }
-        unsafe { std::ptr::copy_nonoverlapping(src.mapped.add(offset), out.as_mut_ptr(), out.len()) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(src.mapped.add(offset), out.as_mut_ptr(), out.len())
+        };
         return Ok(());
     }
     let chunk = STAGING_CHUNK.min(out.len());
@@ -430,7 +432,10 @@ struct Scratch<'a> {
 
 impl Scratch<'_> {
     fn buffer(&self) -> vk::Buffer {
-        self.guard.as_ref().map(|r| r.buffer).unwrap_or(vk::Buffer::null())
+        self.guard
+            .as_ref()
+            .map(|r| r.buffer)
+            .unwrap_or(vk::Buffer::null())
     }
 }
 
@@ -603,7 +608,11 @@ pub(crate) fn f16_bf16_to_f32_gpu(
         return Ok(dst);
     }
     let is_bf16 = src.dtype == DType::BF16;
-    let key = if is_bf16 { "vk_unpack_bf16_f32" } else { "vk_unpack_f16_f32" };
+    let key = if is_bf16 {
+        "vk_unpack_bf16_f32"
+    } else {
+        "vk_unpack_f16_f32"
+    };
     let kern = shaders::kernel(dev, key, 2, 8, || unpack_p16_to_f32_src(is_bf16))?;
     let g = n.div_ceil(256).clamp(1, 65535) as u32;
     shaders::run(dev, &kern, &[src, &dst], &push(&[n, off]), [g, 1, 1])?;
@@ -621,7 +630,11 @@ pub(crate) fn f32_to_f16_bf16_gpu(
         return Ok(dst);
     }
     let is_bf16 = dst_dtype == DType::BF16;
-    let key = if is_bf16 { "vk_pack_f32_bf16" } else { "vk_pack_f32_f16" };
+    let key = if is_bf16 {
+        "vk_pack_f32_bf16"
+    } else {
+        "vk_pack_f32_f16"
+    };
     let kern = shaders::kernel(dev, key, 2, 4, || pack_f32_to_p16_src(is_bf16))?;
     let g = n.div_ceil(2).div_ceil(256).clamp(1, 65535) as u32;
     shaders::run(dev, &kern, &[src, &dst], &push(&[n]), [g, 1, 1])?;
@@ -1892,7 +1905,10 @@ impl GpuQuant {
         };
         let gb = fmt.ggml_block_bytes();
         if !bytes.len().is_multiple_of(gb) {
-            crate::bail!("vulkan quant {dtype:?}: {} bytes not a multiple of {gb}", bytes.len())
+            crate::bail!(
+                "vulkan quant {dtype:?}: {} bytes not a multiple of {gb}",
+                bytes.len()
+            )
         }
         let nb = bytes.len() / gb;
         let qs_pb = fmt.qs_bytes_per_block();
@@ -1907,7 +1923,9 @@ impl GpuQuant {
         }
         let buf = GpuBuf::new(dev, total, Use::Weights)?;
         // Stream-repack in chunks bounded by STAGING_CHUNK to avoid 2x host RAM spikes.
-        let chunk_blocks = (STAGING_CHUNK / (qs_pb + aux_pb).max(1)).max(1).min(nb.max(1));
+        let chunk_blocks = (STAGING_CHUNK / (qs_pb + aux_pb).max(1))
+            .max(1)
+            .min(nb.max(1));
         let mut qs_chunk = vec![0u8; chunk_blocks * qs_pb];
         let mut aux_chunk = vec![0u8; chunk_blocks * aux_pb];
         let mut b0 = 0;
@@ -2054,7 +2072,10 @@ impl GpuQuant {
         let dev = x.device.clone();
         let be = self.fmt.block_elems();
         if !k.is_multiple_of(be) || self.nblocks * be != n * k {
-            crate::bail!("vulkan {:?} matmul: weights do not hold {n}x{k} values", self.fmt)
+            crate::bail!(
+                "vulkan {:?} matmul: weights do not hold {n}x{k} values",
+                self.fmt
+            )
         }
         let mut converted = None;
         let (xs, x_off) = Self::prep_f32_input(&dev, x, layout, &mut converted)?;
@@ -2095,7 +2116,9 @@ impl GpuQuant {
             (max_groups[0] as usize).min(65535) * 8
         } else {
             let by_flops = (MAX_DISPATCH_FLOPS / (2 * band.min(m) * k).max(1)) / tile * tile;
-            by_flops.max(tile).min((max_groups[0] as usize).min(65535) * tile)
+            by_flops
+                .max(tile)
+                .min((max_groups[0] as usize).min(65535) * tile)
         };
         // Pre-resolve kernels needed for any band of this matmul.
         let kern_gemv = if gemv {
@@ -2114,7 +2137,9 @@ impl GpuQuant {
             None
         };
         let kern_128 = if use_q8_128_base {
-            Some(shaders::kernel(&dev, "q8_gemm_128", 4, 36, || GLSL_Q8_GEMM_128.to_string())?)
+            Some(shaders::kernel(&dev, "q8_gemm_128", 4, 36, || {
+                GLSL_Q8_GEMM_128.to_string()
+            })?)
         } else {
             None
         };
@@ -2122,7 +2147,9 @@ impl GpuQuant {
             Some(if self.fmt == QuantFmt::Q8_0 {
                 shaders::kernel(&dev, "q8_gemm_m32", 4, 36, || GLSL_Q8_GEMM_M32.to_string())?
             } else {
-                shaders::kernel(&dev, &format!("{tag}_gemm_m32"), 4, 36, || quant_gemm_m32_src(self.fmt))?
+                shaders::kernel(&dev, &format!("{tag}_gemm_m32"), 4, 36, || {
+                    quant_gemm_m32_src(self.fmt)
+                })?
             })
         } else {
             None
@@ -2134,7 +2161,9 @@ impl GpuQuant {
             Some(if self.fmt == QuantFmt::Q8_0 {
                 shaders::kernel(&dev, "q8_gemm", 4, 36, || GLSL_Q8_GEMM.to_string())?
             } else {
-                shaders::kernel(&dev, &format!("{tag}_gemm"), 4, 36, || quant_gemm_src(self.fmt))?
+                shaders::kernel(&dev, &format!("{tag}_gemm"), 4, 36, || {
+                    quant_gemm_src(self.fmt)
+                })?
             })
         } else {
             None
@@ -2190,7 +2219,11 @@ impl GpuQuant {
                 let groups = if gemv {
                     [cols.div_ceil(8) as u32, rows as u32, 1]
                 } else {
-                    [cols.div_ceil(tile_c) as u32, rows.div_ceil(tile_r) as u32, 1]
+                    [
+                        cols.div_ceil(tile_c) as u32,
+                        rows.div_ceil(tile_r) as u32,
+                        1,
+                    ]
                 };
                 let p = push(&[rows, (c0 + cols), k, nb, xo, k, r0 * n, n, c0]);
                 dispatches.push(Op::Dispatch {
@@ -2314,7 +2347,10 @@ impl GpuQuant {
     ) -> Result<VulkanStorage> {
         let be = self.fmt.block_elems();
         if !hidden.is_multiple_of(be) || self.nblocks * be != rows * hidden {
-            crate::bail!("vulkan {:?} embedding: table does not hold {rows}x{hidden}", self.fmt)
+            crate::bail!(
+                "vulkan {:?} embedding: table does not hold {rows}x{hidden}",
+                self.fmt
+            )
         }
         let total = ids.len() * hidden;
         let out = dev.alloc_buffer(total, DType::F32)?;
@@ -2409,8 +2445,8 @@ pub(crate) fn want_quant_on_gpu(dev: &VulkanDevice, dtype: GgmlDType, ggml_bytes
         return false;
     }
     let nb = ggml_bytes / fmt.ggml_block_bytes();
-    let vram_need = (nb * fmt.qs_bytes_per_block()).div_ceil(256) * 256
-        + nb * fmt.aux_bytes_per_block();
+    let vram_need =
+        (nb * fmt.qs_bytes_per_block()).div_ceil(256) * 256 + nb * fmt.aux_bytes_per_block();
     let ctx = dev.ctx();
     // Reserve headroom for the discrete scratch buffer so weights do not crowd out matmul scratch.
     let scratch_headroom = if unified(ctx) {
@@ -2565,7 +2601,11 @@ void main() {{
     }}
 }}
 "#,
-        decl_q = if decl.starts_with("vec4") { "vec4" } else { "uvec4" }
+        decl_q = if decl.starts_with("vec4") {
+            "vec4"
+        } else {
+            "uvec4"
+        }
     )
 }
 
@@ -2726,15 +2766,15 @@ fn dense_gemm_nt_vec4_src(dtype: DType) -> Option<String> {
     let (w_decl, w_load) = match dtype {
         DType::F32 => (
             "vec4 w4[];",
-            "vec4 bv = w4[(pc.w_off >> 2u) + gc * (pc.sbn >> 2u) + gk4];",
+            "bv = w4[(pc.w_off >> 2u) + gc * (pc.sbn >> 2u) + gk4];",
         ),
         DType::F16 => (
             "uvec2 w2[];",
-            "uvec2 q = w2[(pc.w_off >> 2u) + gc * (pc.sbn >> 2u) + gk4]; vec4 bv = vec4(unpackHalf2x16(q.x), unpackHalf2x16(q.y));",
+            "uvec2 q = w2[(pc.w_off >> 2u) + gc * (pc.sbn >> 2u) + gk4]; bv = vec4(unpackHalf2x16(q.x), unpackHalf2x16(q.y));",
         ),
         DType::BF16 => (
             "uvec2 w2[];",
-            "uvec2 q = w2[(pc.w_off >> 2u) + gc * (pc.sbn >> 2u) + gk4]; vec4 bv = vec4(uintBitsToFloat(q.x << 16u), uintBitsToFloat(q.x & 4294901760u), uintBitsToFloat(q.y << 16u), uintBitsToFloat(q.y & 4294901760u));",
+            "uvec2 q = w2[(pc.w_off >> 2u) + gc * (pc.sbn >> 2u) + gk4]; bv = vec4(uintBitsToFloat(q.x << 16u), uintBitsToFloat(q.x & 4294901760u), uintBitsToFloat(q.y << 16u), uintBitsToFloat(q.y & 4294901760u));",
         ),
         _ => return None,
     };
@@ -3026,11 +3066,21 @@ fn host_route_ok(
         let gpu = dense_matmul(&lhs_g, rhs, (1, rows, n, k), &lhs_t, &rhs_t);
         HOST_ROUTE_CHECK.with(|f| f.set(false));
         let Some(gpu) = gpu? else { return Ok(false) };
-        let host = super::host_matmul_row_invariant(&cpu, &rhs.host_view(), (1, rows, n, k), &lhs_t, &rhs_t)?;
+        let host = super::host_matmul_row_invariant(
+            &cpu,
+            &rhs.host_view(),
+            (1, rows, n, k),
+            &lhs_t,
+            &rhs_t,
+        )?;
         let g = gpu.host_view();
         Ok(match (&*g, &host) {
             (crate::CpuStorage::F32(a), crate::CpuStorage::F32(b)) => {
-                a.len() >= b.len() && a[..b.len()].iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+                a.len() >= b.len()
+                    && a[..b.len()]
+                        .iter()
+                        .zip(b)
+                        .all(|(x, y)| x.to_bits() == y.to_bits())
             }
             _ => false,
         })
@@ -3040,7 +3090,11 @@ fn host_route_ok(
         "[VK-HOST-SMALL-M] weight {k}x{n}: host bits {} the GPU kernel's -> rows <= {} {}",
         if ok { "==" } else { "!=" },
         host_small_m(),
-        if ok { "run on the host" } else { "stay on the GPU" }
+        if ok {
+            "run on the host"
+        } else {
+            "stay on the GPU"
+        }
     );
     if let Ok(mut g) = cache.lock() {
         g.insert(key, ok);
@@ -3080,7 +3134,11 @@ pub(crate) fn dense_matmul(
     let rd = rhs_l.dims();
     let rs = rhs_l.stride();
     let rr = rd.len();
-    if rd[..rr - 2].iter().zip(rs[..rr - 2].iter()).any(|(&d, &s)| d > 1 && s != 0) {
+    if rd[..rr - 2]
+        .iter()
+        .zip(rs[..rr - 2].iter())
+        .any(|(&d, &s)| d > 1 && s != 0)
+    {
         return Ok(None);
     }
     let (sbk, sbn) = (rs[rr - 2], rs[rr - 1]);
@@ -3102,7 +3160,11 @@ pub(crate) fn dense_matmul(
     }
     let force_mirror = fixed
         || (mirror_after_explicit().is_none()
-            && 2usize.saturating_mul(big_m).saturating_mul(n).saturating_mul(k) >= (1 << 26)
+            && 2usize
+                .saturating_mul(big_m)
+                .saturating_mul(n)
+                .saturating_mul(k)
+                >= (1 << 26)
             && rhs.capacity_bytes >= (256 << 10));
     let mirror = if unified(ctx) {
         None
@@ -3175,38 +3237,40 @@ pub(crate) fn dense_matmul(
             (max_groups[0] as usize).min(65535) * 8
         } else {
             let by_flops = (MAX_DISPATCH_FLOPS / (2 * band * k).max(1)) / tile * tile;
-            by_flops.max(tile).min((max_groups[0] as usize).min(65535) * tile)
+            by_flops
+                .max(tile)
+                .min((max_groups[0] as usize).min(65535) * tile)
         };
         let kern = match (gemv, vec, vec4_nt_128, vec4_nt, sbk == 1) {
-            (true, Some((vdecl, width, dotv)), _, _, _) => shaders::kernel(
-                dev,
-                &format!("dense_gemv_vx_{tag}"),
-                3,
-                44,
-                || dense_gemv_vec_src(vdecl, width, dotv),
-            )?,
-            (true, None, _, _, _) => {
-                shaders::kernel(dev, &format!("dense_gemv_{tag}"), 3, 44, || dense_gemv_src(decl, load))?
+            (true, Some((vdecl, width, dotv)), _, _, _) => {
+                shaders::kernel(dev, &format!("dense_gemv_vx_{tag}"), 3, 44, || {
+                    dense_gemv_vec_src(vdecl, width, dotv)
+                })?
             }
-            (false, _, true, _, _) => shaders::kernel(
-                dev,
-                &format!("dense_gemm_nt_v4_128_{tag}"),
-                3,
-                44,
-                || dense_gemm_nt_vec4_128_src(rhs.dtype).unwrap(),
-            )?,
-            (false, _, false, true, _) => shaders::kernel(
-                dev,
-                &format!("dense_gemm_nt_v4_{tag}"),
-                3,
-                44,
-                || dense_gemm_nt_vec4_src(rhs.dtype).unwrap(),
-            )?,
+            (true, None, _, _, _) => {
+                shaders::kernel(dev, &format!("dense_gemv_{tag}"), 3, 44, || {
+                    dense_gemv_src(decl, load)
+                })?
+            }
+            (false, _, true, _, _) => {
+                shaders::kernel(dev, &format!("dense_gemm_nt_v4_128_{tag}"), 3, 44, || {
+                    dense_gemm_nt_vec4_128_src(rhs.dtype).unwrap()
+                })?
+            }
+            (false, _, false, true, _) => {
+                shaders::kernel(dev, &format!("dense_gemm_nt_v4_{tag}"), 3, 44, || {
+                    dense_gemm_nt_vec4_src(rhs.dtype).unwrap()
+                })?
+            }
             (false, _, false, false, true) => {
-                shaders::kernel(dev, &format!("dense_gemm_nt_{tag}"), 3, 44, || dense_gemm_nt_src(decl, load))?
+                shaders::kernel(dev, &format!("dense_gemm_nt_{tag}"), 3, 44, || {
+                    dense_gemm_nt_src(decl, load)
+                })?
             }
             (false, _, false, false, false) => {
-                shaders::kernel(dev, &format!("dense_gemm_{tag}"), 3, 44, || dense_gemm_src(decl, load))?
+                shaders::kernel(dev, &format!("dense_gemm_{tag}"), 3, 44, || {
+                    dense_gemm_src(decl, load)
+                })?
             }
         };
         let mut r0 = 0;
@@ -3271,7 +3335,7 @@ pub(crate) fn dense_matmul(
     match res {
         Ok(out) => Ok(Some(out)),
         Err(e) if fixed => Err(e),
-        Err(_) => Ok(None)
+        Err(_) => Ok(None),
     }
 }
 
@@ -3291,7 +3355,11 @@ pub(crate) fn act_matmul(
     let ctx = dev.ctx();
     // Fixed GPU mode keeps activation x activation matmuls on the CPU path (its flops
     // threshold would make the path depend on the batch size).
-    if !enabled(dev) || unified(ctx) || !act_enabled_env() || shaders::exec_mode() == shaders::ExecMode::Gpu {
+    if !enabled(dev)
+        || unified(ctx)
+        || !act_enabled_env()
+        || shaders::exec_mode() == shaders::ExecMode::Gpu
+    {
         return Ok(None);
     }
     if lhs.dtype != DType::F32 || rhs.dtype != DType::F32 {
@@ -3416,7 +3484,7 @@ pub(crate) fn act_matmul(
     })();
     match res {
         Ok(out) => Ok(Some(out)),
-        Err(_) => Ok(None)
+        Err(_) => Ok(None),
     }
 }
 

@@ -161,7 +161,13 @@ impl QRocmStorage {
         self.data.byte_size() / self.dtype.type_size() * self.dtype.block_size()
     }
 
-    fn dequantize_ptr(&self, src: *const u8, out: *mut u8, elem_count: usize, f16: bool) -> Result<()> {
+    fn dequantize_ptr(
+        &self,
+        src: *const u8,
+        out: *mut u8,
+        elem_count: usize,
+        f16: bool,
+    ) -> Result<()> {
         let name = format!(
             "dq_{}_{}",
             type_suffix(self.dtype),
@@ -440,7 +446,10 @@ impl QRocmStorage {
                             0,
                             &mut args,
                         )?;
-                        return Ok((RocmStorage::new(out, in_dtype, self.device.clone()), dst_shape));
+                        return Ok((
+                            RocmStorage::new(out, in_dtype, self.device.clone()),
+                            dst_shape,
+                        ));
                     }
                 } else if rows <= qmm_tile16_max_rows() {
                     // Tier 2 (8 < rows <= 192): on-chip fused tile GEMM (BM=16, BN=4/block),
@@ -464,7 +473,10 @@ impl QRocmStorage {
                             0,
                             &mut args,
                         )?;
-                        return Ok((RocmStorage::new(out, in_dtype, self.device.clone()), dst_shape));
+                        return Ok((
+                            RocmStorage::new(out, in_dtype, self.device.clone()),
+                            dst_shape,
+                        ));
                     }
                 } else {
                     // Prefill (rows > 8): dequantize tiles directly to in_dtype into reusable
@@ -528,7 +540,10 @@ impl QRocmStorage {
                         ok
                     };
                     if half_gemm_ok {
-                        return Ok((RocmStorage::new(out, in_dtype, self.device.clone()), dst_shape));
+                        return Ok((
+                            RocmStorage::new(out, in_dtype, self.device.clone()),
+                            dst_shape,
+                        ));
                     }
                 }
             }
@@ -654,8 +669,13 @@ impl QRocmStorage {
                     .usize(n)
                     .usize(rows);
                 let grid_x = n.min(1 << 30) as u32;
-                self.device
-                    .launch(func, (grid_x, rows as u32, 1), (block, 1, 1), block * 4, &mut args)?;
+                self.device.launch(
+                    func,
+                    (grid_x, rows as u32, 1),
+                    (block, 1, 1),
+                    block * 4,
+                    &mut args,
+                )?;
             } else {
                 let row_bytes = k / self.dtype.block_size() * self.dtype.type_size();
                 let tile_n = (dequant_tile_bytes() / (k * 4)).clamp(1, n);
@@ -717,7 +737,10 @@ impl QRocmStorage {
         let (n_experts, n, k) = self_shape.dims3()?;
         let (batch, topk) = ids_l.shape().dims2()?;
         if ids.dtype() != DType::U32 {
-            crate::bail!("rocm indexed_moe_forward: ids must be U32, got {:?}", ids.dtype())
+            crate::bail!(
+                "rocm indexed_moe_forward: ids must be U32, got {:?}",
+                ids.dtype()
+            )
         }
         let x_dims = x_l.shape().dims();
         let x_has_topk = match x_dims {
@@ -733,7 +756,10 @@ impl QRocmStorage {
         let slots = batch * topk;
         if slots == 0 || n == 0 {
             let out = self.device.alloc(0)?;
-            return Ok((RocmStorage::new(out, in_dtype, self.device.clone()), out_shape));
+            return Ok((
+                RocmStorage::new(out, in_dtype, self.device.clone()),
+                out_shape,
+            ));
         }
 
         let ids_owned: Option<RocmStorage> = if ids_l.is_contiguous() {
@@ -781,7 +807,10 @@ impl QRocmStorage {
                     let grid_y = slots as u32;
                     self.device
                         .launch(func, (grid_x, grid_y, 1), (32, 4, 1), 0, &mut args)?;
-                    return Ok((RocmStorage::new(out, in_dtype, self.device.clone()), out_shape));
+                    return Ok((
+                        RocmStorage::new(out, in_dtype, self.device.clone()),
+                        out_shape,
+                    ));
                 }
             }
         }
@@ -834,13 +863,18 @@ impl QRocmStorage {
         if in_dtype == DType::F32 {
             Ok((out, out_shape))
         } else {
-            Ok((out.to_dtype(&Layout::contiguous(&out_shape), in_dtype)?, out_shape))
+            Ok((
+                out.to_dtype(&Layout::contiguous(&out_shape), in_dtype)?,
+                out_shape,
+            ))
         }
     }
 }
 
 pub fn load_quantized(device: &RocmDevice, dtype: GgmlDType, data: &[u8]) -> Result<QStorage> {
-    Ok(QStorage::Rocm(QRocmStorage::from_bytes(device, dtype, data)?))
+    Ok(QStorage::Rocm(QRocmStorage::from_bytes(
+        device, dtype, data,
+    )?))
 }
 
 #[cfg(test)]

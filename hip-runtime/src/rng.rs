@@ -25,7 +25,13 @@ impl HipRng {
         let arch = default_arch();
         let tag: String = arch
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let hsaco = kernel_dir.join(format!("rng-{tag}.hsaco"));
 
@@ -40,13 +46,21 @@ impl HipRng {
         }
 
         let module = HipModule::load(&hsaco)?;
-        Ok(Self { module, seed, offset: 0 })
+        Ok(Self {
+            module,
+            seed,
+            offset: 0,
+        })
     }
 
     /// Load from a pre-compiled .hsaco file.
     pub fn from_hsaco(seed: u64, hsaco: &Path) -> Result<Self> {
         let module = HipModule::load(hsaco)?;
-        Ok(Self { module, seed, offset: 0 })
+        Ok(Self {
+            module,
+            seed,
+            offset: 0,
+        })
     }
 
     pub fn set_seed(&mut self, seed: u64) {

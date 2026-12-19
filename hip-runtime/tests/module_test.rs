@@ -15,19 +15,25 @@ fn test_compile_and_load_kernel() {
 
     // Write a trivial kernel if it doesn't exist
     if !src.exists() {
-        std::fs::write(&src, r#"
+        std::fs::write(
+            &src,
+            r#"
 #include <hip/hip_runtime.h>
 extern "C" __global__ void add_scalar(float* data, float scalar, int n) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < n) { data[i] += scalar; }
 }
-"#).unwrap();
+"#,
+        )
+        .unwrap();
     }
 
     compile_kernel(&src, &out, &arch).expect("Failed to compile kernel");
 
     let mut module = HipModule::load(&out).expect("Failed to load module");
-    let func = module.get_function("add_scalar").expect("Failed to get function");
+    let func = module
+        .get_function("add_scalar")
+        .expect("Failed to get function");
     assert!(!func.is_null());
 }
 
@@ -41,13 +47,17 @@ fn test_launch_add_scalar() {
     let arch = hip_runtime::module::default_arch();
 
     if !src.exists() {
-        std::fs::write(&src, r#"
+        std::fs::write(
+            &src,
+            r#"
 #include <hip/hip_runtime.h>
 extern "C" __global__ void add_scalar(float* data, float scalar, int n) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < n) { data[i] += scalar; }
 }
-"#).unwrap();
+"#,
+        )
+        .unwrap();
     }
 
     compile_kernel(&src, &out, &arch).unwrap();

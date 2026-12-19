@@ -7,8 +7,7 @@
 //! - [`hidden_segpool_gate`]: Direction A frozen backbone CSR pooling with prompt prefix skip.
 
 use crate::accel::nlp_nms::{
-    bidir_dwconv1d_norm_cpu, hidden_segpool_gate_cpu, min_gpu_batch, q8_sif_segpool_cpu,
-    NLP_MAX_D,
+    bidir_dwconv1d_norm_cpu, hidden_segpool_gate_cpu, min_gpu_batch, q8_sif_segpool_cpu, NLP_MAX_D,
 };
 #[cfg(any(feature = "cuda", feature = "rocm", feature = "vulkan"))]
 use crate::op::BackpropOp;
@@ -62,13 +61,19 @@ pub fn bidir_dwconv1d_norm(
     let wl_u32 = match word_lens {
         Some(wl) => {
             if wl.dims() != [b] {
-                bail!("bidir_dwconv1d_norm: word_lens shape {:?} != [{b}]", wl.dims());
+                bail!(
+                    "bidir_dwconv1d_norm: word_lens shape {:?} != [{b}]",
+                    wl.dims()
+                );
             }
             Some(wl.to_device(&dev)?.to_dtype(DType::U32)?.contiguous()?)
         }
         None => None,
     };
-    let dw_f32 = dw_weight.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?;
+    let dw_f32 = dw_weight
+        .to_device(&dev)?
+        .to_dtype(DType::F32)?
+        .contiguous()?;
     let db_f32 = match dw_bias {
         Some(t) => {
             if t.dims() != [d] {
@@ -81,7 +86,10 @@ pub fn bidir_dwconv1d_norm(
     let lg_f32 = match local_gate {
         Some(t) => {
             if t.dims() != [d] {
-                bail!("bidir_dwconv1d_norm: local_gate shape {:?} != [{d}]", t.dims());
+                bail!(
+                    "bidir_dwconv1d_norm: local_gate shape {:?} != [{d}]",
+                    t.dims()
+                );
             }
             Some(t.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?)
         }
@@ -90,7 +98,10 @@ pub fn bidir_dwconv1d_norm(
     let rw_f32 = match rms_weight {
         Some(t) => {
             if t.dims() != [d] {
-                bail!("bidir_dwconv1d_norm: rms_weight shape {:?} != [{d}]", t.dims());
+                bail!(
+                    "bidir_dwconv1d_norm: rms_weight shape {:?} != [{d}]",
+                    t.dims()
+                );
             }
             Some(t.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?)
         }
@@ -103,9 +114,13 @@ pub fn bidir_dwconv1d_norm(
             #[cfg(feature = "rocm")]
             Device::Rocm(_) => {
                 let (xs, xl) = xc.storage_and_layout();
-                let Storage::Rocm(xr) = &*xs else { unreachable!() };
+                let Storage::Rocm(xr) = &*xs else {
+                    unreachable!()
+                };
                 let (dws, dwl) = dw_f32.storage_and_layout();
-                let Storage::Rocm(dwr) = &*dws else { unreachable!() };
+                let Storage::Rocm(dwr) = &*dws else {
+                    unreachable!()
+                };
                 let wlg = wl_u32.as_ref().map(|t| t.storage_and_layout());
                 let dbg = db_f32.as_ref().map(|t| t.storage_and_layout());
                 let lgg = lg_f32.as_ref().map(|t| t.storage_and_layout());
@@ -148,9 +163,13 @@ pub fn bidir_dwconv1d_norm(
             #[cfg(feature = "cuda")]
             Device::Cuda(_) => {
                 let (xs, xl) = xc.storage_and_layout();
-                let Storage::Cuda(xc_s) = &*xs else { unreachable!() };
+                let Storage::Cuda(xc_s) = &*xs else {
+                    unreachable!()
+                };
                 let (dws, dwl) = dw_f32.storage_and_layout();
-                let Storage::Cuda(dwc_s) = &*dws else { unreachable!() };
+                let Storage::Cuda(dwc_s) = &*dws else {
+                    unreachable!()
+                };
                 let wlg = wl_u32.as_ref().map(|t| t.storage_and_layout());
                 let dbg = db_f32.as_ref().map(|t| t.storage_and_layout());
                 let lgg = lg_f32.as_ref().map(|t| t.storage_and_layout());
@@ -193,9 +212,13 @@ pub fn bidir_dwconv1d_norm(
             #[cfg(feature = "vulkan")]
             Device::Vulkan(_) => {
                 let (xs, xl) = xc.storage_and_layout();
-                let Storage::Vulkan(xv) = &*xs else { unreachable!() };
+                let Storage::Vulkan(xv) = &*xs else {
+                    unreachable!()
+                };
                 let (dws, dwl) = dw_f32.storage_and_layout();
-                let Storage::Vulkan(dwv) = &*dws else { unreachable!() };
+                let Storage::Vulkan(dwv) = &*dws else {
+                    unreachable!()
+                };
                 let wlg = wl_u32.as_ref().map(|t| t.storage_and_layout());
                 let dbg = db_f32.as_ref().map(|t| t.storage_and_layout());
                 let lgg = lg_f32.as_ref().map(|t| t.storage_and_layout());
@@ -240,12 +263,19 @@ pub fn bidir_dwconv1d_norm(
         }
     }
 
-    let x_cpu = xc.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+    let x_cpu = xc
+        .to_device(&Device::Cpu)?
+        .to_dtype(DType::F32)?
+        .flatten_all()?
+        .to_vec1::<f32>()?;
     let wl_cpu = match &wl_u32 {
         Some(t) => Some(t.to_device(&Device::Cpu)?.to_vec1::<u32>()?),
         None => None,
     };
-    let dw_cpu = dw_f32.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
+    let dw_cpu = dw_f32
+        .to_device(&Device::Cpu)?
+        .flatten_all()?
+        .to_vec1::<f32>()?;
     let db_cpu = match &db_f32 {
         Some(t) => Some(t.to_device(&Device::Cpu)?.to_vec1::<f32>()?),
         None => None,
@@ -299,7 +329,10 @@ pub fn q8_sif_segpool(
     w: usize,
 ) -> Result<Tensor> {
     if vocab_q8.dtype() != GgmlDType::Q8_0 {
-        bail!("q8_sif_segpool: expected Q8_0 vocab, got {:?}", vocab_q8.dtype());
+        bail!(
+            "q8_sif_segpool: expected Q8_0 vocab, got {:?}",
+            vocab_q8.dtype()
+        );
     }
     let (v, d) = vocab_q8.shape().dims2()?;
     if d == 0 || !d.is_multiple_of(32) || d > NLP_MAX_D {
@@ -313,8 +346,14 @@ pub fn q8_sif_segpool(
         );
     }
     let dev = vocab_q8.device();
-    let sid_u32 = sub_ids.to_device(&dev)?.to_dtype(DType::U32)?.contiguous()?;
-    let wp_u32 = word_ptr.to_device(&dev)?.to_dtype(DType::U32)?.contiguous()?;
+    let sid_u32 = sub_ids
+        .to_device(&dev)?
+        .to_dtype(DType::U32)?
+        .contiguous()?;
+    let wp_u32 = word_ptr
+        .to_device(&dev)?
+        .to_dtype(DType::U32)?
+        .contiguous()?;
     let sif_f32 = match sif_weights {
         Some(t) => {
             if t.dims() != [v] {
@@ -362,7 +401,10 @@ pub fn q8_sif_segpool(
     let ocs_f32 = match oov_char_scale {
         Some(t) => {
             if t.dims() != [d] {
-                bail!("q8_sif_segpool: oov_char_scale shape {:?} != [{d}]", t.dims());
+                bail!(
+                    "q8_sif_segpool: oov_char_scale shape {:?} != [{d}]",
+                    t.dims()
+                );
             }
             Some(t.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?)
         }
@@ -375,9 +417,13 @@ pub fn q8_sif_segpool(
             #[cfg(feature = "rocm")]
             (QStorage::Rocm(qr), Device::Rocm(_)) => {
                 let (sids, sidl) = sid_u32.storage_and_layout();
-                let Storage::Rocm(sidr) = &*sids else { unreachable!() };
+                let Storage::Rocm(sidr) = &*sids else {
+                    unreachable!()
+                };
                 let (wps, wpl) = wp_u32.storage_and_layout();
-                let Storage::Rocm(wpr) = &*wps else { unreachable!() };
+                let Storage::Rocm(wpr) = &*wps else {
+                    unreachable!()
+                };
                 let sifg = sif_f32.as_ref().map(|t| t.storage_and_layout());
                 let sgg = sg_f32.as_ref().map(|t| t.storage_and_layout());
                 let wfg = wf_f32.as_ref().map(|t| t.storage_and_layout());
@@ -416,9 +462,13 @@ pub fn q8_sif_segpool(
             #[cfg(feature = "cuda")]
             (QStorage::Cuda(qc), Device::Cuda(_)) => {
                 let (sids, sidl) = sid_u32.storage_and_layout();
-                let Storage::Cuda(sidc) = &*sids else { unreachable!() };
+                let Storage::Cuda(sidc) = &*sids else {
+                    unreachable!()
+                };
                 let (wps, wpl) = wp_u32.storage_and_layout();
-                let Storage::Cuda(wpc) = &*wps else { unreachable!() };
+                let Storage::Cuda(wpc) = &*wps else {
+                    unreachable!()
+                };
                 let sifg = sif_f32.as_ref().map(|t| t.storage_and_layout());
                 let sgg = sg_f32.as_ref().map(|t| t.storage_and_layout());
                 let wfg = wf_f32.as_ref().map(|t| t.storage_and_layout());
@@ -457,9 +507,13 @@ pub fn q8_sif_segpool(
             #[cfg(feature = "vulkan")]
             (QStorage::Vulkan(qv), Device::Vulkan(_)) => {
                 let (sids, sidl) = sid_u32.storage_and_layout();
-                let Storage::Vulkan(sidv) = &*sids else { unreachable!() };
+                let Storage::Vulkan(sidv) = &*sids else {
+                    unreachable!()
+                };
                 let (wps, wpl) = wp_u32.storage_and_layout();
-                let Storage::Vulkan(wpv) = &*wps else { unreachable!() };
+                let Storage::Vulkan(wpv) = &*wps else {
+                    unreachable!()
+                };
                 let sifg = sif_f32.as_ref().map(|t| t.storage_and_layout());
                 let sgg = sg_f32.as_ref().map(|t| t.storage_and_layout());
                 let wfg = wf_f32.as_ref().map(|t| t.storage_and_layout());
@@ -577,11 +631,17 @@ pub fn hidden_segpool_gate(
         );
     }
     let hc = hidden.contiguous()?;
-    let wp_u32 = word_ptr.to_device(&dev)?.to_dtype(DType::U32)?.contiguous()?;
+    let wp_u32 = word_ptr
+        .to_device(&dev)?
+        .to_dtype(DType::U32)?
+        .contiguous()?;
     let sg_f32 = match subword_gate {
         Some(t) => {
             if t.dims() != [d] {
-                bail!("hidden_segpool_gate: subword_gate shape {:?} != [{d}]", t.dims());
+                bail!(
+                    "hidden_segpool_gate: subword_gate shape {:?} != [{d}]",
+                    t.dims()
+                );
             }
             Some(t.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?)
         }
@@ -594,9 +654,13 @@ pub fn hidden_segpool_gate(
             #[cfg(feature = "rocm")]
             Device::Rocm(_) => {
                 let (hs, hl) = hc.storage_and_layout();
-                let Storage::Rocm(hr) = &*hs else { unreachable!() };
+                let Storage::Rocm(hr) = &*hs else {
+                    unreachable!()
+                };
                 let (wps, wpl) = wp_u32.storage_and_layout();
-                let Storage::Rocm(wpr) = &*wps else { unreachable!() };
+                let Storage::Rocm(wpr) = &*wps else {
+                    unreachable!()
+                };
                 let sgg = sg_f32.as_ref().map(|t| t.storage_and_layout());
                 let sg_arg = sgg.as_ref().map(|(st, l)| match &**st {
                     Storage::Rocm(r) => (r, l.start_offset()),
@@ -622,9 +686,13 @@ pub fn hidden_segpool_gate(
             #[cfg(feature = "cuda")]
             Device::Cuda(_) => {
                 let (hs, hl) = hc.storage_and_layout();
-                let Storage::Cuda(hc_s) = &*hs else { unreachable!() };
+                let Storage::Cuda(hc_s) = &*hs else {
+                    unreachable!()
+                };
                 let (wps, wpl) = wp_u32.storage_and_layout();
-                let Storage::Cuda(wpc_s) = &*wps else { unreachable!() };
+                let Storage::Cuda(wpc_s) = &*wps else {
+                    unreachable!()
+                };
                 let sgg = sg_f32.as_ref().map(|t| t.storage_and_layout());
                 let sg_arg = sgg.as_ref().map(|(st, l)| match &**st {
                     Storage::Cuda(r) => (r, l.start_offset()),
@@ -650,9 +718,13 @@ pub fn hidden_segpool_gate(
             #[cfg(feature = "vulkan")]
             Device::Vulkan(_) => {
                 let (hs, hl) = hc.storage_and_layout();
-                let Storage::Vulkan(hv) = &*hs else { unreachable!() };
+                let Storage::Vulkan(hv) = &*hs else {
+                    unreachable!()
+                };
                 let (wps, wpl) = wp_u32.storage_and_layout();
-                let Storage::Vulkan(wpv) = &*wps else { unreachable!() };
+                let Storage::Vulkan(wpv) = &*wps else {
+                    unreachable!()
+                };
                 let sgg = sg_f32.as_ref().map(|t| t.storage_and_layout());
                 let sg_arg = sgg.as_ref().map(|(st, l)| match &**st {
                     Storage::Vulkan(r) => (r, l.start_offset()),
@@ -680,7 +752,11 @@ pub fn hidden_segpool_gate(
         }
     }
 
-    let h_cpu = hc.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+    let h_cpu = hc
+        .to_device(&Device::Cpu)?
+        .to_dtype(DType::F32)?
+        .flatten_all()?
+        .to_vec1::<f32>()?;
     let wp_cpu = wp_u32.to_device(&Device::Cpu)?.to_vec1::<u32>()?;
     let sg_cpu = match &sg_f32 {
         Some(t) => Some(t.to_device(&Device::Cpu)?.to_vec1::<f32>()?),

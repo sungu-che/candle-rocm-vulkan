@@ -359,12 +359,18 @@ void main() {
 }
 "#;
 
-fn pack_u32_flags_to_u8(dev: &VulkanDevice, flags_u32: &VulkanStorage, m: usize) -> Result<VulkanStorage> {
+fn pack_u32_flags_to_u8(
+    dev: &VulkanDevice,
+    flags_u32: &VulkanStorage,
+    m: usize,
+) -> Result<VulkanStorage> {
     let dst = dev.alloc_buffer(m, DType::U8)?;
     if m == 0 {
         return Ok(dst);
     }
-    let kern = kernel(dev, "lm_pack_u32_to_u8", 3, 0, || PACK_U32_TO_U8_SRC.to_string())?;
+    let kern = kernel(dev, "lm_pack_u32_to_u8", 3, 0, || {
+        PACK_U32_TO_U8_SRC.to_string()
+    })?;
     let prm = dev.upload_u32_slice(&[m as u32])?;
     let words = m.div_ceil(4);
     let g = words.div_ceil(256).clamp(1, MAX_GROUPS) as u32;

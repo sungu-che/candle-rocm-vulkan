@@ -1,23 +1,22 @@
 use crate::{
-    backend::{BackendDevice, BackendStorage}, CpuStorage, DType, Device, Result, Shape, Storage, Tensor, D,
+    backend::{BackendDevice, BackendStorage},
+    CpuStorage, DType, Device, Result, Shape, Storage, Tensor, D,
 };
 use k_quants::*;
 use std::{borrow::Cow, sync::OnceLock};
 
 #[cfg(target_feature = "avx2")]
 pub mod avx;
+pub mod bonsai;
 mod dummy_cuda;
 mod dummy_metal;
-pub mod bonsai;
 pub mod ggml_file;
 pub mod gguf_file;
 pub mod imatrix_file;
 pub mod importance;
 pub mod k_quants;
 pub mod nvfp;
-pub use bonsai::{
-    BonsaiQ2Weight, BONSAI_BLOCK_BYTES, BONSAI_BLOCK_ELEMS, BONSAI_INV_SQRT_128,
-};
+pub use bonsai::{BonsaiQ2Weight, BONSAI_BLOCK_BYTES, BONSAI_BLOCK_ELEMS, BONSAI_INV_SQRT_128};
 pub use nvfp::{
     decode_nvfp8_rows, encode_nvfp4_rows, encode_nvfp4_rows_gptq, encode_nvfp8_rows,
     encode_nvfp8_rows_gptq, NvfpEncodedParts, NvfpFormat, NvfpPlanarLayout, NvfpWeight,
@@ -185,13 +184,12 @@ impl QStorage {
                 match dtype {
                     GgmlDType::F32 => {
                         let f32s = as_t_slice::<f32>(data);
-                        Ok(QStorage::OpenCl(
-                            crate::OpenClStorage::from_vec(f32s.to_vec(), d)?
-                        ))
+                        Ok(QStorage::OpenCl(crate::OpenClStorage::from_vec(
+                            f32s.to_vec(),
+                            d,
+                        )?))
                     }
-                    _ => crate::bail!(
-                        "opencl quantized storage is f32-only (M4); got {dtype:?}"
-                    ),
+                    _ => crate::bail!("opencl quantized storage is f32-only (M4); got {dtype:?}"),
                 }
             }
             Device::Vulkan(d) => vulkan::load_quantized(d, dtype, data),
@@ -204,7 +202,7 @@ impl QStorage {
             QStorage::Metal(storage) => storage.dtype().block_size(),
             QStorage::Cuda(storage) => storage.dtype().block_size(),
             QStorage::Rocm(storage) => storage.dtype().block_size(),
-            QStorage::OpenCl(_) => 1,   // f32 block size
+            QStorage::OpenCl(_) => 1, // f32 block size
             QStorage::Vulkan(storage) => storage.dtype().block_size(),
         }
     }
@@ -354,13 +352,17 @@ impl QStorage {
             QStorage::Cpu(storage) => Ok(Storage::Cpu(storage.dequantize(elem_count)?)),
             QStorage::Metal(storage) => Ok(Storage::Metal(storage.dequantize(elem_count)?)),
             QStorage::Cuda(storage) => Ok(Storage::Cuda(storage.dequantize(elem_count)?)),
-            QStorage::Rocm(storage) => Ok(Storage::Rocm(
-                storage.dequantize_range_to(0, elem_count, DType::F32)?,
-            )),
+            QStorage::Rocm(storage) => Ok(Storage::Rocm(storage.dequantize_range_to(
+                0,
+                elem_count,
+                DType::F32,
+            )?)),
             QStorage::OpenCl(storage) => {
                 let cpu = storage.to_cpu_storage()?;
-                Ok(Storage::OpenCl(storage.device.storage_from_cpu_storage(&cpu)?))
-            },
+                Ok(Storage::OpenCl(
+                    storage.device.storage_from_cpu_storage(&cpu)?,
+                ))
+            }
             QStorage::Vulkan(storage) => Ok(Storage::Vulkan(storage.dequantize(elem_count)?)),
         }
     }
@@ -968,7 +970,10 @@ impl QTensor {
     ) -> Result<Tensor> {
         let (n, k) = self.shape.dims2()?;
         if row0 + nrows > n {
-            crate::bail!("dequantize_rows_to: rows {row0}..{} out of {n}", row0 + nrows)
+            crate::bail!(
+                "dequantize_rows_to: rows {row0}..{} out of {n}",
+                row0 + nrows
+            )
         }
         if nrows == 0 {
             return Tensor::zeros((0, k), dtype, device);
@@ -1059,19 +1064,33 @@ impl QTensor {
                 };
                 let (st, shape) = match &*xs.storage() {
                     Storage::Cuda(x) => s.fwd_exact(&self.shape, x, xs.layout())?,
-                    _ => crate::bail!("forward_exact: the input is not on the weight's CUDA device"),
+                    _ => {
+                        crate::bail!("forward_exact: the input is not on the weight's CUDA device")
+                    }
                 };
                 let none = crate::op::BackpropOp::none();
-                Ok(crate::tensor::from_storage(Storage::Cuda(st), shape, none, false))
+                Ok(crate::tensor::from_storage(
+                    Storage::Cuda(st),
+                    shape,
+                    none,
+                    false,
+                ))
             }
             QStorage::Rocm(s) => {
                 let xs = xs.contiguous()?;
                 let (st, shape) = match &*xs.storage() {
                     Storage::Rocm(x) => s.fwd_exact(&self.shape, x, xs.layout())?,
-                    _ => crate::bail!("forward_exact: the input is not on the weight's ROCm device"),
+                    _ => {
+                        crate::bail!("forward_exact: the input is not on the weight's ROCm device")
+                    }
                 };
                 let none = crate::op::BackpropOp::none();
-                Ok(crate::tensor::from_storage(Storage::Rocm(st), shape, none, false))
+                Ok(crate::tensor::from_storage(
+                    Storage::Rocm(st),
+                    shape,
+                    none,
+                    false,
+                ))
             }
             // VRAM-resident GpuQuant on Vulkan already performs exact weight-only F32 matmul
             // without activation quantization (avoids materializing a full dense weight matrix).
@@ -1080,10 +1099,17 @@ impl QTensor {
                 let xs = xs.contiguous()?;
                 let (st, shape) = match &*xs.storage() {
                     Storage::Vulkan(x) => s.fwd(&self.shape, x, xs.layout())?,
-                    _ => crate::bail!("forward_exact: the input is not on the weight's Vulkan device"),
+                    _ => crate::bail!(
+                        "forward_exact: the input is not on the weight's Vulkan device"
+                    ),
                 };
                 let none = crate::op::BackpropOp::none();
-                Ok(crate::tensor::from_storage(Storage::Vulkan(st), shape, none, false))
+                Ok(crate::tensor::from_storage(
+                    Storage::Vulkan(st),
+                    shape,
+                    none,
+                    false,
+                ))
             }
             // Metal's native quantized matmul/matvec accepts F32 activations directly without
             // activation quantization, avoiding materializing a full F32 weight buffer every call.
@@ -1101,7 +1127,9 @@ impl QTensor {
                 let host_gemm = xs.device().is_cpu() || xs.device().is_vulkan();
                 let cpu_f16 = dtype == DType::F16 && host_gemm && rows > EXACT_MV_MAX_ROWS;
                 if cpu_f16 {
-                    let w = self.dequantize_to(DType::F16, xs.device())?.to_dtype(DType::F32)?;
+                    let w = self
+                        .dequantize_to(DType::F16, xs.device())?
+                        .to_dtype(DType::F32)?;
                     return linear_forward(&xs.to_dtype(DType::F32)?, &w)?.to_dtype(dtype);
                 }
                 let compute = if rows <= EXACT_MV_MAX_ROWS || cpu_bf16 {
@@ -1221,8 +1249,8 @@ impl QTensor {
                     let x_dims = x.dims();
                     match x_dims {
                         [b, k_in] if *b == batch && *k_in == k => {}
-                        [b, tk, k_in]
-                            if *b == batch && (*tk == 1 || *tk == topk) && *k_in == k => {}
+                        [b, tk, k_in] if *b == batch && (*tk == 1 || *tk == topk) && *k_in == k => {
+                        }
                         _ => crate::bail!("indexed_moe_forward: incompatible x shape {x_dims:?}"),
                     }
                     let (storage, out_shape) = s.indexed_moe_forward(
@@ -1239,7 +1267,9 @@ impl QTensor {
                         false,
                     ))
                 }
-                _ => crate::bail!("indexed_moe_forward: inputs must be on the Vulkan weight device"),
+                _ => {
+                    crate::bail!("indexed_moe_forward: inputs must be on the Vulkan weight device")
+                }
             },
             _ => {
                 // Portable fallback (CPU / Metal / OpenCL): dequantize only the selected unique
@@ -1285,10 +1315,10 @@ impl QTensor {
                         {
                             let slice = &raw[e * exp_bytes..(e + 1) * exp_bytes];
                             let qsub = QStorage::from_data(
-                    std::borrow::Cow::Borrowed(slice),
-                    &Device::Cpu,
-                    self.dtype(),
-                )?;
+                                std::borrow::Cow::Borrowed(slice),
+                                &Device::Cpu,
+                                self.dtype(),
+                            )?;
                             let st = qsub.dequantize(n * k)?;
                             let w_e = crate::tensor::from_storage(st, (n, k), none(), false);
                             ent.insert(w_e.t()?);

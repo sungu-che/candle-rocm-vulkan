@@ -375,9 +375,13 @@ impl VulkanStorage {
             }
             None => (&out, 0, 0u32),
         };
-        let kern = kernel(dev, &format!("vk_nlp_bidir_dwconv1d_norm_{tag}"), 8, 0, || {
-            bidir_dwconv1d_norm_src(dtype)
-        })?;
+        let kern = kernel(
+            dev,
+            &format!("vk_nlp_bidir_dwconv1d_norm_{tag}"),
+            8,
+            0,
+            || bidir_dwconv1d_norm_src(dtype),
+        )?;
         let prm = dev.upload_u32_slice(&[
             b as u32,
             w as u32,
@@ -580,9 +584,13 @@ impl VulkanStorage {
             }
             None => (&out, 0, 0u32),
         };
-        let kern = kernel(dev, &format!("vk_nlp_hidden_segpool_gate_{tag}"), 5, 0, || {
-            hidden_segpool_gate_src(dtype)
-        })?;
+        let kern = kernel(
+            dev,
+            &format!("vk_nlp_hidden_segpool_gate_{tag}"),
+            5,
+            0,
+            || hidden_segpool_gate_src(dtype),
+        )?;
         let prm = dev.upload_u32_slice(&[
             b as u32,
             w as u32,

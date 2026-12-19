@@ -12,9 +12,9 @@ use cudarc::driver::{
 use half::{bf16, f16};
 use std::sync::Arc;
 
+mod accel;
 #[cfg(feature = "cudnn")]
 pub mod cudnn;
-mod accel;
 mod decoder_ops;
 mod delta_rule;
 mod device;

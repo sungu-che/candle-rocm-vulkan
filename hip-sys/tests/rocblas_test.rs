@@ -4,7 +4,9 @@ use std::ptr;
 
 #[test]
 fn test_rocblas_create_destroy() {
-    unsafe { hipSetDevice(0); }
+    unsafe {
+        hipSetDevice(0);
+    }
     let mut handle: rocblas_handle = ptr::null_mut();
     let status = unsafe { rocblas_create_handle(&mut handle) };
     assert_eq!(status, ROCBLAS_STATUS_SUCCESS);
@@ -16,7 +18,9 @@ fn test_rocblas_create_destroy() {
 
 #[test]
 fn test_rocblas_sgemm() {
-    unsafe { hipSetDevice(0); }
+    unsafe {
+        hipSetDevice(0);
+    }
 
     // A = [[1, 2], [3, 4]], B = [[5, 6], [7, 8]]
     // C = A * B = [[19, 22], [43, 50]]
@@ -34,8 +38,18 @@ fn test_rocblas_sgemm() {
         hipMalloc(&mut d_a, bytes);
         hipMalloc(&mut d_b, bytes);
         hipMalloc(&mut d_c, bytes);
-        hipMemcpy(d_a, h_a.as_ptr() as *const _, bytes, hipMemcpyKind::hipMemcpyHostToDevice);
-        hipMemcpy(d_b, h_b.as_ptr() as *const _, bytes, hipMemcpyKind::hipMemcpyHostToDevice);
+        hipMemcpy(
+            d_a,
+            h_a.as_ptr() as *const _,
+            bytes,
+            hipMemcpyKind::hipMemcpyHostToDevice,
+        );
+        hipMemcpy(
+            d_b,
+            h_b.as_ptr() as *const _,
+            bytes,
+            hipMemcpyKind::hipMemcpyHostToDevice,
+        );
 
         let mut handle: rocblas_handle = ptr::null_mut();
         rocblas_create_handle(&mut handle);
@@ -46,12 +60,17 @@ fn test_rocblas_sgemm() {
             handle,
             rocblas_operation::rocblas_operation_none,
             rocblas_operation::rocblas_operation_none,
-            2, 2, 2,
+            2,
+            2,
+            2,
             &alpha,
-            d_a, 2,
-            d_b, 2,
+            d_a,
+            2,
+            d_b,
+            2,
             &beta,
-            d_c, 2,
+            d_c,
+            2,
         );
         assert_eq!(status, ROCBLAS_STATUS_SUCCESS);
 

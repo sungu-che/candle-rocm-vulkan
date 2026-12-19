@@ -275,7 +275,9 @@ fn generic_moe_gemm_gguf(
     } else {
         input.reshape((batch, topk, k))?
     };
-    let mut out = weights.indexed_moe_forward(&x_in, &ids)?.reshape((size_m, n))?;
+    let mut out = weights
+        .indexed_moe_forward(&x_in, &ids)?
+        .reshape((size_m, n))?;
     if let Some(tw) = topk_weights {
         let tw_col = tw.reshape((size_m, 1))?.to_dtype(out.dtype())?;
         out = out.broadcast_mul(&tw_col)?;
@@ -293,7 +295,14 @@ pub fn moe_gemm(
     topk: usize,
     _is_prefill: bool,
 ) -> Result<Tensor> {
-    generic_moe_gemm_dense(input, weights, topk_weights, sorted_token_ids, experts_ids, topk)
+    generic_moe_gemm_dense(
+        input,
+        weights,
+        topk_weights,
+        sorted_token_ids,
+        experts_ids,
+        topk,
+    )
 }
 
 #[cfg(feature = "cuda")]
@@ -490,5 +499,12 @@ pub fn moe_gemm_gguf(
     _is_prefill: bool,
     _dtype: candle::DType,
 ) -> Result<Tensor> {
-    generic_moe_gemm_gguf(input, weights, topk_weights, sorted_token_ids, experts_ids, topk)
+    generic_moe_gemm_gguf(
+        input,
+        weights,
+        topk_weights,
+        sorted_token_ids,
+        experts_ids,
+        topk,
+    )
 }

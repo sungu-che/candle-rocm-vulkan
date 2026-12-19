@@ -122,7 +122,11 @@ fn pool_keep_bytes_from_env() -> u64 {
         .or_else(|_| std::env::var("CANDLE_GPU_POOL_KEEP_MB"));
     match v {
         Ok(v) if v.trim().eq_ignore_ascii_case("max") => u64::MAX,
-        Ok(v) => v.trim().parse::<u64>().unwrap_or(DEFAULT_MB).saturating_mul(1 << 20),
+        Ok(v) => v
+            .trim()
+            .parse::<u64>()
+            .unwrap_or(DEFAULT_MB)
+            .saturating_mul(1 << 20),
         Err(_) => DEFAULT_MB << 20,
     }
 }
@@ -239,7 +243,9 @@ fn nvrtc_disk_cache_path(
             }
         })
         .collect();
-    Some(dir.join(format!("{safe_mod}_{target_arch}_nvrtc{maj}_{min}_{hash:032x}.ptx")))
+    Some(dir.join(format!(
+        "{safe_mod}_{target_arch}_nvrtc{maj}_{min}_{hash:032x}.ptx"
+    )))
 }
 
 fn write_ptx_atomic(path: &std::path::Path, ptx_src: &str) {
@@ -502,11 +508,10 @@ impl CudaDevice {
                 .to_vec();
         let key = (self.id, TypeId::of::<T>(), bytes);
         if let Some(cached) = CUDA_GRAPH_HTOD_CACHE.with(|cache| {
-            cache.borrow().get(&key).and_then(|cached| {
-                cached
-                    .downcast_ref::<CachedHtod<T>>()
-                    .map(|c| c.0.clone())
-            })
+            cache
+                .borrow()
+                .get(&key)
+                .and_then(|cached| cached.downcast_ref::<CachedHtod<T>>().map(|c| c.0.clone()))
         }) {
             return Ok(Some(cached));
         }
@@ -583,7 +588,10 @@ impl CudaFunc {
     pub fn set_max_dynamic_shared_memory(&self, bytes: usize) -> Result<()> {
         use cudarc::driver::sys::CUfunction_attribute_enum as A;
         self.func
-            .set_attribute(A::CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES, bytes as i32)
+            .set_attribute(
+                A::CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES,
+                bytes as i32,
+            )
             .w()
     }
 }
@@ -839,11 +847,11 @@ impl CudaDevice {
             options: vec!["--std=c++17".into()],
             ..Default::default()
         };
-        let ptx = match cudarc::nvrtc::safe::compile_ptx_with_opts(&src, make_opts(Some(target_arch)))
-        {
-            Ok(p) => p,
-            Err(_) => cudarc::nvrtc::safe::compile_ptx_with_opts(&src, make_opts(None)).w()?,
-        };
+        let ptx =
+            match cudarc::nvrtc::safe::compile_ptx_with_opts(&src, make_opts(Some(target_arch))) {
+                Ok(p) => p,
+                Err(_) => cudarc::nvrtc::safe::compile_ptx_with_opts(&src, make_opts(None)).w()?,
+            };
 
         if let Some(ref path) = cache_path {
             write_ptx_atomic(path, &ptx.to_src());
@@ -1119,7 +1127,11 @@ impl CudaDevice {
         let get = |attr: A| -> Result<u64> {
             let mut v = 0u64;
             unsafe {
-                drv::mem_pool::get_attribute(pool, attr, &mut v as *mut u64 as *mut std::ffi::c_void)
+                drv::mem_pool::get_attribute(
+                    pool,
+                    attr,
+                    &mut v as *mut u64 as *mut std::ffi::c_void,
+                )
             }
             .w()?;
             Ok(v)
@@ -1193,7 +1205,10 @@ impl CudaDevice {
         if bytes <= 48 * 1024 {
             return Ok(());
         }
-        let mut cache = self.max_smem_cache.lock().unwrap_or_else(|p| p.into_inner());
+        let mut cache = self
+            .max_smem_cache
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         if cache.get(name).copied().unwrap_or(0) >= bytes {
             return Ok(());
         }
@@ -1215,7 +1230,8 @@ impl CudaDevice {
         self.bind_to_thread()?;
         let slots = std::mem::take(&mut self.workspaces().slots);
         drop(slots);
-        let params = std::mem::take(&mut *self.param_cache.lock().unwrap_or_else(|p| p.into_inner()));
+        let params =
+            std::mem::take(&mut *self.param_cache.lock().unwrap_or_else(|p| p.into_inner()));
         drop(params);
         clear_cuda_graph_htod_cache();
         Ok(())

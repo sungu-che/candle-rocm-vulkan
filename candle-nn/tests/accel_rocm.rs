@@ -31,9 +31,7 @@
 
 use candle::accel::attention::{self as att, AttnGeometry, FaPlan, FlashAttnParams};
 use candle::accel::turbo::SplitMix64;
-use candle::accel::{
-    self, AccelBackend, AccelProfile, FlashAttnVersion, QuantFormat, SplitKv,
-};
+use candle::accel::{self, AccelBackend, AccelProfile, FlashAttnVersion, QuantFormat, SplitKv};
 use candle::{DType, Device, Tensor};
 use candle_nn::flash_attn::{flash_attn_bhsd, flash_attn_blocks, FlashAttnConfig, KvBlockRef};
 use std::sync::{Mutex, MutexGuard};
@@ -175,7 +173,10 @@ fn check_values(got: &[f32], want: &[f32], any_zero: bool, what: &str) -> usize 
 }
 
 fn strict(scale: f32) -> FlashAttnConfig {
-    FlashAttnConfig::new(scale).causal().fused(true).strict(true)
+    FlashAttnConfig::new(scale)
+        .causal()
+        .fused(true)
+        .strict(true)
 }
 
 fn set_gqa(on: bool) {
@@ -276,12 +277,7 @@ fn refs(blocks: &[(Tensor, Tensor, usize)]) -> Vec<KvBlockRef<'_>> {
 /// The valid rows of the blocks, concatenated on the CPU and placed on `dev` (keeps the
 /// reference independent of the ROCm copy / cat kernels).
 fn cat_valid(blocks: &[(Tensor, Tensor, usize)], dev: &Device) -> (Tensor, Tensor) {
-    let cpu = |t: &Tensor, r: usize| {
-        t.to_device(&Device::Cpu)
-            .unwrap()
-            .narrow(2, 0, r)
-            .unwrap()
-    };
+    let cpu = |t: &Tensor, r: usize| t.to_device(&Device::Cpu).unwrap().narrow(2, 0, r).unwrap();
     let ks: Vec<Tensor> = blocks.iter().map(|(k, _, r)| cpu(k, *r)).collect();
     let vs: Vec<Tensor> = blocks.iter().map(|(_, v, r)| cpu(v, *r)).collect();
     (
@@ -333,7 +329,10 @@ fn profile_tiers_and_lds() {
         Some(false),
         "the embedded HIP kernels have no code object for this GPU: {info}"
     );
-    assert!(accel::FLASH_ATTN_COMPILED, "candle-core built without flash-attn");
+    assert!(
+        accel::FLASH_ATTN_COMPILED,
+        "candle-core built without flash-attn"
+    );
     let prof = accel::profile(&dev);
     println!("[accel] profile: {prof}");
     println!(
@@ -358,7 +357,10 @@ fn profile_tiers_and_lds() {
             FlashAttnVersion::V1
         };
         assert_eq!(prof.flash_attn_version, want, "{prof}");
-        assert!(!prof.native_fp8 && !prof.native_fp4 && !prof.native_mx, "{prof}");
+        assert!(
+            !prof.native_fp8 && !prof.native_fp4 && !prof.native_mx,
+            "{prof}"
+        );
         assert_eq!(prof.fp8_format, QuantFormat::Fp8);
     }
 
@@ -477,22 +479,26 @@ fn e4m3_is_ocp_fn_software_decode() {
         if c & 0x7f == 0x7f {
             assert!(ours.is_nan() && theirs.is_nan(), "code {c:#04x}");
         } else {
-            assert_eq!(ours.to_bits(), theirs.to_bits(), "code {c:#04x}: {ours} vs {theirs}");
+            assert_eq!(
+                ours.to_bits(),
+                theirs.to_bits(),
+                "code {c:#04x}: {ours} vs {theirs}"
+            );
         }
     }
     let known: [(u8, f32); 14] = [
         (0x00, 0.0),
         (0x80, -0.0),
-        (0x01, 0.001953125),  // min subnormal 2^-9
+        (0x01, 0.001953125), // min subnormal 2^-9
         (0x81, -0.001953125),
-        (0x07, 0.013671875),  // max subnormal 7 * 2^-9
-        (0x08, 0.015625),     // min normal 2^-6
-        (0x38, 1.0),          // FNUZ would give 0.5
+        (0x07, 0.013671875), // max subnormal 7 * 2^-9
+        (0x08, 0.015625),    // min normal 2^-6
+        (0x38, 1.0),         // FNUZ would give 0.5
         (0xb8, -1.0),
         (0x40, 2.0),
-        (0x78, 256.0),        // exponent 15 is a normal binade in E4M3FN
+        (0x78, 256.0), // exponent 15 is a normal binade in E4M3FN
         (0x7d, 416.0),
-        (0x7e, 448.0),        // max (FNUZ max is 240)
+        (0x7e, 448.0), // max (FNUZ max is 240)
         (0xfe, -448.0),
         (0x77, 240.0),
     ];
@@ -519,7 +525,10 @@ fn e4m3_is_ocp_fn_software_decode() {
         ("delta_rule_impl.h", DELTA_RULE_IMPL_H),
     ] {
         for bad in HW_FP8 {
-            assert!(!src.contains(bad), "{name} uses the hardware FP8 conversion {bad}");
+            assert!(
+                !src.contains(bad),
+                "{name} uses the hardware FP8 conversion {bad}"
+            );
         }
     }
     assert!(
@@ -547,18 +556,30 @@ fn e4m3_attention_loads_match_cpu() {
     let mut runs = 0;
     for qd in [DType::F32, DType::F16, DType::BF16] {
         for g in [1usize, 2, 4, 8] {
-            let q = up(&randn(&[1, g, 1, d], 40 + g as u64).to_dtype(qd).unwrap(), &dev);
+            let q = up(
+                &randn(&[1, g, 1, d], 40 + g as u64).to_dtype(qd).unwrap(),
+                &dev,
+            );
             let exp: Vec<f32> = (0..g).flat_map(|_| want.iter().copied()).collect();
             for gqa in [false, true] {
                 set_gqa(gqa);
                 let cfg = strict(1.0 / 16.0).split_kv(SplitKv::Off);
                 let p = params(1.0 / 16.0, FlashAttnVersion::V1, gqa);
-                let name = att::row_launch(&geometry(1, 1, g, 1, d), &p, 1, qd, DType::F8E4M3, false)
-                    .unwrap()
-                    .name;
+                let name =
+                    att::row_launch(&geometry(1, 1, g, 1, d), &p, 1, qd, DType::F8E4M3, false)
+                        .unwrap()
+                        .name;
                 let dense = flash_attn_bhsd(&q, &k, &v, &cfg).unwrap();
-                let paged =
-                    flash_attn_blocks(&q, &[KvBlockRef { k: &k, v: &v, rows: 1 }], &cfg).unwrap();
+                let paged = flash_attn_blocks(
+                    &q,
+                    &[KvBlockRef {
+                        k: &k,
+                        v: &v,
+                        rows: 1,
+                    }],
+                    &cfg,
+                )
+                .unwrap();
                 assert_eq!(dense.dtype(), qd);
                 let n0 = check_values(&host(&dense), &exp, true, &name);
                 let n1 = check_values(&host(&paged), &exp, true, &format!("paged {name}"));
@@ -650,8 +671,16 @@ fn half_loads_decode_every_code() {
                     .unwrap();
                 let dense = flash_attn_bhsd(&q, &k, &v, &cfg).unwrap();
                 subnormal += check_values(&host(&dense), &exp, true, &l.name);
-                let paged =
-                    flash_attn_blocks(&q, &[KvBlockRef { k: &k, v: &v, rows: 1 }], &cfg).unwrap();
+                let paged = flash_attn_blocks(
+                    &q,
+                    &[KvBlockRef {
+                        k: &k,
+                        v: &v,
+                        rows: 1,
+                    }],
+                    &cfg,
+                )
+                .unwrap();
                 subnormal += check_values(&host(&paged), &exp, true, &format!("paged {}", l.name));
                 kernels.insert(l.name);
             }
@@ -725,13 +754,27 @@ fn gqa_packed_rows_are_bit_exact() {
                     let mut p = params(scale, FlashAttnVersion::V1, true);
                     p.split_kv = split;
                     let l = att::row_launch(&geom, &p, cus, qd, kvd, false).unwrap();
-                    let lp = att::row_launch(&geom, &FlashAttnParams { gqa_pack: false, ..p }, cus, qd, kvd, false)
-                        .unwrap();
+                    let lp = att::row_launch(
+                        &geom,
+                        &FlashAttnParams {
+                            gqa_pack: false,
+                            ..p
+                        },
+                        cus,
+                        qd,
+                        kvd,
+                        false,
+                    )
+                    .unwrap();
                     // `SplitKv::Auto` (4ff0b05) gives packed workgroups 64 keys per split and
                     // plain ones 128, so the two may split differently (another summation order).
                     // The bit comparison runs the plain kernel with the split count of the packed
                     // one; the plain kernel's own automatic count is compared with a tolerance.
-                    let plain_split = if lp.splits == l.splits { split } else { SplitKv::Fixed(l.splits) };
+                    let plain_split = if lp.splits == l.splits {
+                        split
+                    } else {
+                        SplitKv::Fixed(l.splits)
+                    };
                     let cfg = strict(scale).split_kv(split);
                     let cfg_plain = strict(scale).split_kv(plain_split);
                     set_gqa(false);
@@ -767,7 +810,11 @@ fn gqa_packed_rows_are_bit_exact() {
                             worst_auto_half = worst_auto_half.max(e);
                         }
                         auto_differs += 1;
-                        assert!(e <= tol, "{what}: plain auto ({} splits) vs packed auto: {e} > {tol}", lp.splits);
+                        assert!(
+                            e <= tol,
+                            "{what}: plain auto ({} splits) vs packed auto: {e} > {tol}",
+                            lp.splits
+                        );
                     }
                     if let Some(r) = &reference {
                         let e = rel(&b, r).max(rel(&bp, r));
@@ -794,7 +841,9 @@ fn half_kv_with_f32_queries() {
     let _s = serial();
     let dev = gpu();
     let auto = accel::profile(&dev).flash_attn_version;
-    println!("| kv | hq/hkv/d | lk | lq | tier | vs CPU same kv | vs f32 kv | CPU rounding floor |");
+    println!(
+        "| kv | hq/hkv/d | lk | lq | tier | vs CPU same kv | vs f32 kv | CPU rounding floor |"
+    );
     for (case, (hq, hkv, d, lk)) in [
         (16usize, 4usize, 256usize, 1100usize),
         (16, 8, 128, 900),
@@ -813,7 +862,10 @@ fn half_kv_with_f32_queries() {
             let exact = flash_attn_bhsd(&q_cpu, &k, &v, &strict(scale)).unwrap();
             for kvd in [DType::F16, DType::BF16] {
                 let (kh, vh) = (k.to_dtype(kvd).unwrap(), v.to_dtype(kvd).unwrap());
-                let (kw, vw) = (kh.to_dtype(DType::F32).unwrap(), vh.to_dtype(DType::F32).unwrap());
+                let (kw, vw) = (
+                    kh.to_dtype(DType::F32).unwrap(),
+                    vh.to_dtype(DType::F32).unwrap(),
+                );
                 let same = flash_attn_bhsd(&q_cpu, &kw, &vw, &strict(scale)).unwrap();
                 let floor = rel(&same, &exact);
                 let (khg, vhg) = (up(&kh, &dev), up(&vh, &dev));
@@ -923,7 +975,9 @@ fn split_rule_long_kv() {
 
     let mut worst_cpu = 0f32;
     let mut worst_split = 0f32;
-    println!("| hq/hkv/d | lk | kernel | auto splits | auto vs off | auto vs CPU | worst fixed vs off |");
+    println!(
+        "| hq/hkv/d | lk | kernel | auto splits | auto vs off | auto vs CPU | worst fixed vs off |"
+    );
     for (case, (hq, hkv, d)) in [
         (16usize, 4usize, 256usize),
         (16, 8, 128),
@@ -944,11 +998,20 @@ fn split_rule_long_kv() {
             for gqa in [false, true] {
                 set_gqa(gqa);
                 let p = params(scale, FlashAttnVersion::V1, gqa);
-                let l = att::row_launch(&geometry(1, lk, hq, hkv, d), &p, cus, DType::F32, DType::F32, false)
-                    .unwrap();
+                let l = att::row_launch(
+                    &geometry(1, lk, hq, hkv, d),
+                    &p,
+                    cus,
+                    DType::F32,
+                    DType::F32,
+                    false,
+                )
+                .unwrap();
                 assert!(l.splits > 1, "long-KV decode should split: {l:?}");
-                let off = flash_attn_bhsd(&q, &k, &v, &strict(scale).split_kv(SplitKv::Off)).unwrap();
-                let auto = flash_attn_bhsd(&q, &k, &v, &strict(scale).split_kv(SplitKv::Auto)).unwrap();
+                let off =
+                    flash_attn_bhsd(&q, &k, &v, &strict(scale).split_kv(SplitKv::Off)).unwrap();
+                let auto =
+                    flash_attn_bhsd(&q, &k, &v, &strict(scale).split_kv(SplitKv::Auto)).unwrap();
                 let (e_off, e_cpu) = (rel(&auto, &off), rel(&auto, &cpu));
                 let mut e_fixed = 0f32;
                 for n in [2usize, 3, 7, 16, 33, 64] {
@@ -1015,7 +1078,10 @@ fn bench_split_heuristic() {
         print!(" s{s} |");
     }
     println!(" best |");
-    for (case, (hq, hkv, d)) in [(16usize, 4usize, 256usize), (16, 8, 128)].into_iter().enumerate() {
+    for (case, (hq, hkv, d)) in [(16usize, 4usize, 256usize), (16, 8, 128)]
+        .into_iter()
+        .enumerate()
+    {
         let scale = 1.0 / (d as f32).sqrt();
         for lk in [1024usize, 2048, 4096, 8192] {
             let seed = 9000 + 10 * case as u64 + lk as u64;
@@ -1031,13 +1097,27 @@ fn bench_split_heuristic() {
                     })
                 };
                 let p = params(scale, FlashAttnVersion::V1, gqa);
-                let l = att::row_launch(&geometry(1, lk, hq, hkv, d), &p, cus, DType::F32, DType::F32, false)
-                    .unwrap();
+                let l = att::row_launch(
+                    &geometry(1, lk, hq, hkv, d),
+                    &p,
+                    cus,
+                    DType::F32,
+                    DType::F32,
+                    false,
+                )
+                .unwrap();
                 let auto = run(SplitKv::Auto);
-                print!("| {} | {hq}/{hkv}/{d} | {lk} | {auto:.4} (s{}) |", l.name, l.splits);
+                print!(
+                    "| {} | {hq}/{hkv}/{d} | {lk} | {auto:.4} (s{}) |",
+                    l.name, l.splits
+                );
                 let mut best = (f64::INFINITY, 0);
                 for s in SPLITS {
-                    let t = run(if s == 1 { SplitKv::Off } else { SplitKv::Fixed(s) });
+                    let t = run(if s == 1 {
+                        SplitKv::Off
+                    } else {
+                        SplitKv::Fixed(s)
+                    });
                     if t < best.0 {
                         best = (t, s);
                     }
@@ -1062,7 +1142,10 @@ fn bench_prefill_tiers() {
         prof.arch, prof.flash_attn_version
     );
     println!("| hq/hkv/d | l | kv | V1 ms | V2 ms | V3 ms |");
-    for (case, (hq, hkv, d)) in [(16usize, 4usize, 128usize), (16, 4, 256)].into_iter().enumerate() {
+    for (case, (hq, hkv, d)) in [(16usize, 4usize, 128usize), (16, 4, 256)]
+        .into_iter()
+        .enumerate()
+    {
         let scale = 1.0 / (d as f32).sqrt();
         for l in [512usize, 2048] {
             let seed = 9500 + 10 * case as u64 + l as u64;
@@ -1074,15 +1157,19 @@ fn bench_prefill_tiers() {
                     up(&k32.to_dtype(kvd).unwrap(), &dev),
                     up(&v32.to_dtype(kvd).unwrap(), &dev),
                 );
-                let t: Vec<f64> = [FlashAttnVersion::V1, FlashAttnVersion::V2, FlashAttnVersion::V3]
-                    .into_iter()
-                    .map(|ver| {
-                        let cfg = strict(scale).version(ver);
-                        time_ms(&dev, 5, || {
-                            flash_attn_bhsd(&q, &k, &v, &cfg).unwrap();
-                        })
+                let t: Vec<f64> = [
+                    FlashAttnVersion::V1,
+                    FlashAttnVersion::V2,
+                    FlashAttnVersion::V3,
+                ]
+                .into_iter()
+                .map(|ver| {
+                    let cfg = strict(scale).version(ver);
+                    time_ms(&dev, 5, || {
+                        flash_attn_bhsd(&q, &k, &v, &cfg).unwrap();
                     })
-                    .collect();
+                })
+                .collect();
                 println!(
                     "| {hq}/{hkv}/{d} | {l} | {kvd:?} | {:.3} | {:.3} | {:.3} |",
                     t[0], t[1], t[2]
@@ -1156,7 +1243,10 @@ mod turbo {
             "| {hq}/{hkv}/{d} | {lk} | {} | {splits} | {auto:.3e} | - | {fixed:.3e} (s7) |",
             fp8_kernel(d, hq, hkv, false)
         );
-        assert!(auto <= 4e-6 && fixed <= 4e-6, "tq fp8 splits: auto {auto}, fixed {fixed}");
+        assert!(
+            auto <= 4e-6 && fixed <= 4e-6,
+            "tq fp8 splits: auto {auto}, fixed {fixed}"
+        );
         (auto, fixed)
     }
 
@@ -1167,7 +1257,10 @@ mod turbo {
     fn tq_fp8_fast_path_is_bit_exact() {
         let _s = serial();
         let dev = gpu();
-        assert!(accel::TURBO_QUANT_COMPILED, "candle-core built without turbo-quant");
+        assert!(
+            accel::TURBO_QUANT_COMPILED,
+            "candle-core built without turbo-quant"
+        );
         let mut worst = 0f32;
         let mut names = std::collections::BTreeSet::new();
         for (case, (hq, hkv, d, lk)) in [
@@ -1180,12 +1273,16 @@ mod turbo {
         .enumerate()
         {
             let scale = 1.0 / (d as f32).sqrt();
-            let kq = TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 42, &dev).unwrap();
-            let vq = TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 44, &dev).unwrap();
+            let kq =
+                TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 42, &dev).unwrap();
+            let vq =
+                TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 44, &dev).unwrap();
             let kq_cpu =
-                TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 42, &Device::Cpu).unwrap();
+                TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 42, &Device::Cpu)
+                    .unwrap();
             let vq_cpu =
-                TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 44, &Device::Cpu).unwrap();
+                TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 44, &Device::Cpu)
+                    .unwrap();
             let seed = 5000 + 100 * case as u64;
             let k = up(&randn(&[1, hkv, lk, d], seed), &dev);
             let v = up(&randn(&[1, hkv, lk, d], seed + 1), &dev);
@@ -1203,8 +1300,16 @@ mod turbo {
                 let q_cpu = randn(&[1, hq, lq, d], seed + 10 + lq as u64);
                 let q = up(&q_cpu, &dev);
                 // CPU path: the CPU codec dequantizes the same rows, CPU reference attention
-                let cpu = attention_packed(&q_cpu, &kr_cpu, &vr_cpu, lk, &kq_cpu, &vq_cpu, &strict(scale))
-                    .unwrap();
+                let cpu = attention_packed(
+                    &q_cpu,
+                    &kr_cpu,
+                    &vr_cpu,
+                    lk,
+                    &kq_cpu,
+                    &vq_cpu,
+                    &strict(scale),
+                )
+                .unwrap();
                 for split in [SplitKv::Off, SplitKv::Auto, SplitKv::Fixed(5)] {
                     for gqa in [false, true] {
                         set_gqa(gqa);
@@ -1228,7 +1333,9 @@ mod turbo {
                 }
             }
         }
-        println!("tq FP8 fast path == generic ({names:?}); vs CPU path worst max rel err {worst:.3e}");
+        println!(
+            "tq FP8 fast path == generic ({names:?}); vs CPU path worst max rel err {worst:.3e}"
+        );
     }
 
     /// The GQA-packed `tq_attng*` / `tq_attnpg*` kernels give the bits of `tq_attn*` (dense and
@@ -1338,8 +1445,8 @@ mod turbo {
                         let q = up(&randn(&[1, hq, lq, d], seed + 50 + lq as u64), &dev);
                         for split in [SplitKv::Off, SplitKv::Auto] {
                             let cfg = strict(scale).split_kv(split);
-                            let got =
-                                attention_packed_blocks(&q, &refs(&blocks), &kq, &vq, &cfg).unwrap();
+                            let got = attention_packed_blocks(&q, &refs(&blocks), &kq, &vq, &cfg)
+                                .unwrap();
                             let want = attention_packed(&q, &kr, &vr, lk, &kq, &vq, &cfg).unwrap();
                             let e = rel(&got, &want);
                             worst = worst.max(e);
@@ -1368,8 +1475,8 @@ mod turbo {
         let row = fp8_row(&codes, 1.0);
         let words = row.len();
         let v_cpu = Tensor::from_vec(row, (1, 1, 1, words), &Device::Cpu).unwrap();
-        let k_cpu = Tensor::from_vec(fp8_row(&[0u8; 256], 1.0), (1, 1, 1, words), &Device::Cpu)
-            .unwrap();
+        let k_cpu =
+            Tensor::from_vec(fp8_row(&[0u8; 256], 1.0), (1, 1, 1, words), &Device::Cpu).unwrap();
         let (k, v) = (up(&k_cpu, &dev), up(&v_cpu, &dev));
         let kq = TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 1, &dev).unwrap();
         let vq = TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::None, 3, &dev).unwrap();
@@ -1433,7 +1540,11 @@ mod turbo {
             ),
             (QuantFormat::Nvfp4, QuantFormat::Fp8, RotationKind::None),
             (QuantFormat::Fp8, QuantFormat::Fp8, RotationKind::None),
-            (QuantFormat::Mxfp4, QuantFormat::Mxfp8, RotationKind::Hadamard),
+            (
+                QuantFormat::Mxfp4,
+                QuantFormat::Mxfp8,
+                RotationKind::Hadamard,
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -1450,7 +1561,10 @@ mod turbo {
             let mut unfused = cache.clone();
             unfused.set_fused(false);
             for lq in [1usize, 5] {
-                let q = up(&randn(&[1, hq, lq, d], 8500 + 10 * fi as u64 + lq as u64), &dev);
+                let q = up(
+                    &randn(&[1, hq, lq, d], 8500 + 10 * fi as u64 + lq as u64),
+                    &dev,
+                );
                 let fused = cache.attention(&q, &strict(scale)).unwrap();
                 let plain = unfused
                     .attention(&q, &FlashAttnConfig::new(scale).causal().strict(true))
@@ -1481,7 +1595,12 @@ mod turbo {
             let lk: usize = host_blocks.iter().map(|b| b.2).sum();
             let (k_cat, v_cat) = cat_valid(&host_blocks, &dev);
             let blocks = upload_blocks(&host_blocks, &dev);
-            let q = up(&randn(&[1, hq, lq, d], 9200 + d as u64).to_dtype(DType::F16).unwrap(), &dev);
+            let q = up(
+                &randn(&[1, hq, lq, d], 9200 + d as u64)
+                    .to_dtype(DType::F16)
+                    .unwrap(),
+                &dev,
+            );
             for window in [None, Some(41usize)] {
                 let mut cfg = strict(scale);
                 if let Some(w) = window {
@@ -1506,8 +1625,10 @@ mod turbo {
         let dev = gpu();
         let (hq, hkv, d, lk) = (8usize, 2usize, 128usize, 256usize);
         let scale = 1.0 / (d as f32).sqrt();
-        let kq = TurboQuantizer::new(QuantFormat::Nvfp4, d, RotationKind::Hadamard, 19, &dev).unwrap();
-        let vq = TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::Hadamard, 21, &dev).unwrap();
+        let kq =
+            TurboQuantizer::new(QuantFormat::Nvfp4, d, RotationKind::Hadamard, 19, &dev).unwrap();
+        let vq =
+            TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::Hadamard, 21, &dev).unwrap();
         let k = up(&randn(&[1, hkv, lk, d], 9301), &dev);
         let v = up(&randn(&[1, hkv, lk, d], 9302), &dev);
         let (kr, vr) = (pack(&kq, &k), pack(&vq, &v));
@@ -1520,13 +1641,18 @@ mod turbo {
         assert_bits_eq(&fast, &slow, "tq_attn NVFP4/FP8 fast path vs generic");
 
         // Also test NVFP4 K + NVFP4 V fast path bit-exact vs generic (`Q3-F04`)
-        let vq_nv4 = TurboQuantizer::new(QuantFormat::Nvfp4, d, RotationKind::Hadamard, 23, &dev).unwrap();
+        let vq_nv4 =
+            TurboQuantizer::new(QuantFormat::Nvfp4, d, RotationKind::Hadamard, 23, &dev).unwrap();
         let vr_nv4 = pack(&vq_nv4, &v);
         set_fp8_fast(false);
         let slow_nv4 = attention_packed(&q, &kr, &vr_nv4, lk, &kq, &vq_nv4, &cfg).unwrap();
         set_fp8_fast(true);
         let fast_nv4 = attention_packed(&q, &kr, &vr_nv4, lk, &kq, &vq_nv4, &cfg).unwrap();
-        assert_bits_eq(&fast_nv4, &slow_nv4, "tq_attn NVFP4/NVFP4 fast path vs generic");
+        assert_bits_eq(
+            &fast_nv4,
+            &slow_nv4,
+            "tq_attn NVFP4/NVFP4 fast path vs generic",
+        );
 
         // Single-pass TurboProd QJL quantize matches CPU codec.
         let pq = TurboQuantizer::new(
@@ -1548,7 +1674,9 @@ mod turbo {
         let x_cpu = randn(&[16, 64], 9401);
         let p_gpu = pq.quantize_rows(&up(&x_cpu, &dev)).unwrap();
         let d_gpu = pq.dequantize_rows(&p_gpu).unwrap();
-        let d_cpu = pq_cpu.dequantize_rows(&pq_cpu.quantize_rows(&x_cpu).unwrap()).unwrap();
+        let d_cpu = pq_cpu
+            .dequantize_rows(&pq_cpu.quantize_rows(&x_cpu).unwrap())
+            .unwrap();
         let prod_err = rel(&d_gpu, &d_cpu);
         println!("tq_quant_prod_fused GPU vs CPU dequant rel err: {prod_err:.3e}");
         assert!(prod_err <= 2e-2, "tq_quant_prod_fused err {prod_err}");
@@ -1562,7 +1690,10 @@ mod turbo {
             Some(true),
         )
         .unwrap();
-        assert!(slab_async.is_pinned(), "ROCm PinnedKvSlab should be page-locked");
+        assert!(
+            slab_async.is_pinned(),
+            "ROCm PinnedKvSlab should be page-locked"
+        );
         let slab_sync = candle_nn::kv_offload::PinnedKvSlab::from_packed_tensors_with_pinned(
             &kr,
             &vr,
@@ -1590,20 +1721,36 @@ mod turbo {
         assert!(!eng.slot_used_async_dma(1));
         let off_async = eng.attend_slot(0, &q, &kq, &vq, &cfg).unwrap();
         let off_sync = eng.attend_slot(1, &q, &kq, &vq, &cfg).unwrap();
-        assert_bits_eq(&off_async, &fast, "OffloadedTurboKvEngine ROCm async DMA vs direct");
-        assert_bits_eq(&off_sync, &fast, "OffloadedTurboKvEngine ROCm sync staging vs direct");
+        assert_bits_eq(
+            &off_async,
+            &fast,
+            "OffloadedTurboKvEngine ROCm async DMA vs direct",
+        );
+        assert_bits_eq(
+            &off_sync,
+            &fast,
+            "OffloadedTurboKvEngine ROCm sync staging vs direct",
+        );
 
         // GuardedQuantLmHead lossless 2-tier rescue on ROCm.
         let (v_core, v_rest, kdim) = (64usize, 64usize, 256usize);
         let w_core = randn(&[v_core, kdim], 9501);
         let w_rest = randn(&[v_rest, kdim], 9502);
         let qc = std::sync::Arc::new(
-            candle::quantized::QTensor::quantize_onto(&w_core, candle::quantized::GgmlDType::Q8_0, &dev)
-                .unwrap(),
+            candle::quantized::QTensor::quantize_onto(
+                &w_core,
+                candle::quantized::GgmlDType::Q8_0,
+                &dev,
+            )
+            .unwrap(),
         );
         let qr = std::sync::Arc::new(
-            candle::quantized::QTensor::quantize_onto(&w_rest, candle::quantized::GgmlDType::Q4K, &dev)
-                .unwrap(),
+            candle::quantized::QTensor::quantize_onto(
+                &w_rest,
+                candle::quantized::GgmlDType::Q4K,
+                &dev,
+            )
+            .unwrap(),
         );
         let core_ids = Tensor::arange(0u32, v_core as u32, &dev).unwrap();
         let rest_ids = Tensor::arange(v_core as u32, (v_core + v_rest) as u32, &dev).unwrap();
@@ -1611,7 +1758,11 @@ mod turbo {
             candle_nn::trimmed_head::LmWeight::Quantized(qc.clone()),
             None,
             core_ids,
-            Some((candle_nn::trimmed_head::LmWeight::Quantized(qr.clone()), None, rest_ids)),
+            Some((
+                candle_nn::trimmed_head::LmWeight::Quantized(qr.clone()),
+                None,
+                rest_ids,
+            )),
             1e-3,
             &dev,
         )
@@ -1619,7 +1770,10 @@ mod turbo {
         let h = up(&randn(&[4, kdim], 9503), &dev);
         let (got_ids, _rescued) = head.forward_greedy(&h).unwrap();
         let full_logits = Tensor::cat(
-            &[&qc.forward_exact(&h).unwrap(), &qr.forward_exact(&h).unwrap()],
+            &[
+                &qc.forward_exact(&h).unwrap(),
+                &qr.forward_exact(&h).unwrap(),
+            ],
             1,
         )
         .unwrap();

@@ -931,38 +931,40 @@ fn causal_decode_generic<T: WithDType + num_traits::Float>(
         && max_bias == 0.0
         && (h_kv >= 4 || kv_len >= 256 || h_kv >= rayon::current_num_threads())
     {
-        out.par_chunks_mut(rk * d).enumerate().for_each(|(hk, grp_out)| {
-            let mut accs = vec![0f32; rk * d];
-            let mut ms = vec![f32::NEG_INFINITY; rk];
-            let mut ssums = vec![0.0f32; rk];
-            let kv_head_off = hk * d;
-            for kv_pos in 0..kv_len {
-                let k_base = kv_pos * k_seq_stride + kv_head_off;
-                let k_row = &k_data[k_base..k_base + d];
-                let v_base = kv_pos * v_seq_stride + kv_head_off;
-                let v_row = &v_data[v_base..v_base + d];
-                for g in 0..rk {
-                    let h_i = hk * rk + g;
-                    let q_row = &q_data[h_i * d..(h_i + 1) * d];
-                    let mut s_val = dot_f32(q_row, k_row) * scale_pre;
-                    if do_softcap {
-                        s_val = logit_softcap * s_val.tanh();
+        out.par_chunks_mut(rk * d)
+            .enumerate()
+            .for_each(|(hk, grp_out)| {
+                let mut accs = vec![0f32; rk * d];
+                let mut ms = vec![f32::NEG_INFINITY; rk];
+                let mut ssums = vec![0.0f32; rk];
+                let kv_head_off = hk * d;
+                for kv_pos in 0..kv_len {
+                    let k_base = kv_pos * k_seq_stride + kv_head_off;
+                    let k_row = &k_data[k_base..k_base + d];
+                    let v_base = kv_pos * v_seq_stride + kv_head_off;
+                    let v_row = &v_data[v_base..v_base + d];
+                    for g in 0..rk {
+                        let h_i = hk * rk + g;
+                        let q_row = &q_data[h_i * d..(h_i + 1) * d];
+                        let mut s_val = dot_f32(q_row, k_row) * scale_pre;
+                        if do_softcap {
+                            s_val = logit_softcap * s_val.tanh();
+                        }
+                        let acc = &mut accs[g * d..(g + 1) * d];
+                        online_softmax_step(s_val, &mut ms[g], &mut ssums[g], acc, |acc, w| {
+                            T::vec_fmadd_to_f32(acc, v_row, w);
+                        });
                     }
-                    let acc = &mut accs[g * d..(g + 1) * d];
-                    online_softmax_step(s_val, &mut ms[g], &mut ssums[g], acc, |acc, w| {
-                        T::vec_fmadd_to_f32(acc, v_row, w);
-                    });
                 }
-            }
-            for g in 0..rk {
-                let inv = if ssums[g] > 0.0 { 1.0 / ssums[g] } else { 0.0 };
-                let dst = &mut grp_out[g * d..(g + 1) * d];
-                let src = &accs[g * d..(g + 1) * d];
-                for t in 0..d {
-                    dst[t] = src[t] * inv;
+                for g in 0..rk {
+                    let inv = if ssums[g] > 0.0 { 1.0 / ssums[g] } else { 0.0 };
+                    let dst = &mut grp_out[g * d..(g + 1) * d];
+                    let src = &accs[g * d..(g + 1) * d];
+                    for t in 0..d {
+                        dst[t] = src[t] * inv;
+                    }
                 }
-            }
-        });
+            });
         return Tensor::from_vec(out, (h_q, 1usize, d), &Device::Cpu);
     }
 
@@ -1122,9 +1124,17 @@ mod f8_regression_tests {
         let v_f8 = Tensor::from_vec(v_vals, (b, s_k, h_kv, d), &dev)?.to_dtype(DType::F8E4M3)?;
 
         let scale = 1.0 / (d as f32).sqrt();
-        let mask = crate::attention::cpu_flash::AttnMask::Causal { kv_offset: s_k - s_q };
+        let mask = crate::attention::cpu_flash::AttnMask::Causal {
+            kv_offset: s_k - s_q,
+        };
         let out_f8 = crate::attention::cpu_flash::flash_attn::<candle::F8E4M3>(
-            &q_f8, &k_f8, &v_f8, scale, mask.clone(), None, None,
+            &q_f8,
+            &k_f8,
+            &v_f8,
+            scale,
+            mask.clone(),
+            None,
+            None,
         )?;
         let out_f32 = crate::attention::cpu_flash::flash_attn::<f32>(
             &q_f8.to_dtype(DType::F32)?,
@@ -1136,9 +1146,15 @@ mod f8_regression_tests {
             None,
         )?;
         let norm = out_f8.sqr()?.sum_all()?.to_scalar::<f32>()?;
-        assert!(norm > 1e-3, "F8E4M3 causal attention output unexpectedly zero: {norm}");
+        assert!(
+            norm > 1e-3,
+            "F8E4M3 causal attention output unexpectedly zero: {norm}"
+        );
         let diff = (&out_f8 - &out_f32)?.abs()?.max_all()?.to_scalar::<f32>()?;
-        assert!(diff < 1e-4, "F8E4M3 causal attention diff vs F32 reference: {diff}");
+        assert!(
+            diff < 1e-4,
+            "F8E4M3 causal attention diff vs F32 reference: {diff}"
+        );
         Ok(())
     }
 }

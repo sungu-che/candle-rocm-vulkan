@@ -90,7 +90,9 @@ fn layernorm_cuda_shifted_variance_no_cancellation() -> Result<()> {
         .broadcast_add(&b_cpu)?;
 
     let ln_gpu = LayerNorm::new(a_cpu.to_device(&dev)?, b_cpu.to_device(&dev)?, 1e-5);
-    let got = ln_gpu.forward(&x_cpu.to_device(&dev)?)?.to_device(&Device::Cpu)?;
+    let got = ln_gpu
+        .forward(&x_cpu.to_device(&dev)?)?
+        .to_device(&Device::Cpu)?;
     let max_err = (&got - &want)?.abs()?.max_all()?.to_scalar::<f32>()?;
     println!("CUDA 2-pass LayerNorm F32 vs F64 oracle max_abs_err={max_err:.3e}");
     assert!(
@@ -111,7 +113,10 @@ fn layernorm_cuda_shifted_variance_no_cancellation() -> Result<()> {
             .to_dtype(candle::DType::F32)?;
         let err_d = (&got_d - &want_d)?.abs()?.max_all()?.to_scalar::<f32>()?;
         let tol = if dt == candle::DType::F16 { 5e-3 } else { 2e-2 };
-        assert!(err_d < tol, "CUDA 2-pass LayerNorm {dt:?} err={err_d} >= {tol}");
+        assert!(
+            err_d < tol,
+            "CUDA 2-pass LayerNorm {dt:?} err={err_d} >= {tol}"
+        );
     }
     Ok(())
 }

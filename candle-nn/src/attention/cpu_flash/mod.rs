@@ -187,7 +187,9 @@ mod tests {
             &k32,
             &v32,
             scale,
-            AttnMask::Causal { kv_offset: s_kv - 1 },
+            AttnMask::Causal {
+                kv_offset: s_kv - 1,
+            },
             None,
             None,
         )?;
@@ -201,7 +203,9 @@ mod tests {
                     &kh,
                     &vh,
                     scale,
-                    AttnMask::Causal { kv_offset: s_kv - 1 },
+                    AttnMask::Causal {
+                        kv_offset: s_kv - 1,
+                    },
                     None,
                     None,
                 )?,
@@ -210,7 +214,9 @@ mod tests {
                     &kh,
                     &vh,
                     scale,
-                    AttnMask::Causal { kv_offset: s_kv - 1 },
+                    AttnMask::Causal {
+                        kv_offset: s_kv - 1,
+                    },
                     None,
                     None,
                 )?,

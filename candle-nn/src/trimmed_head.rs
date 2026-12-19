@@ -139,12 +139,8 @@ impl GuardedQuantLmHead {
         let row_idx = Tensor::from_vec(rescue_rows.clone(), (r_count,), dev)?;
         let h_sub = h_2d.index_select(&row_idx, 0)?.contiguous()?;
 
-        let rest_out = w_rest.forward_argmax_cs(
-            &h_sub,
-            self.b_rest.as_ref(),
-            Some(rest_ids),
-            None,
-        )?;
+        let rest_out =
+            w_rest.forward_argmax_cs(&h_sub, self.b_rest.as_ref(), Some(rest_ids), None)?;
 
         let core_vals = core_vals_t.to_vec1::<f32>()?;
         let rest_best_ids = rest_out.ids.to_vec1::<u32>()?;
@@ -192,7 +188,6 @@ impl GuardedQuantLmHead {
         self.forward_greedy(&selected)
     }
 }
-
 
 /// Two-tier lossless greedy `lm_head` holding a small CORE vocabulary weight (`w_core`) plus
 /// optional VRAM-resident REST weight (`w_rest`) guarded by [`CsGuardParams`].
@@ -312,13 +307,8 @@ impl GuardedLmHead {
         let row_idx = Tensor::from_vec(rescue_rows.clone(), (r_count,), dev)?;
         let h_sub = h_2d.index_select(&row_idx, 0)?.contiguous()?;
 
-        let rest_out = fused_linear_argmax_cs(
-            &h_sub,
-            w_rest,
-            self.b_rest.as_ref(),
-            Some(rest_ids),
-            None,
-        )?;
+        let rest_out =
+            fused_linear_argmax_cs(&h_sub, w_rest, self.b_rest.as_ref(), Some(rest_ids), None)?;
 
         let core_vals = core_vals_t.to_vec1::<f32>()?;
         let rest_best_ids = rest_out.ids.to_vec1::<u32>()?;
@@ -522,8 +512,14 @@ impl GuardedSamplerHead {
             return Ok(None);
         };
         let h_f32 = h_2d.to_dtype(DType::F32)?;
-        let mu = guard.mu_rest.to_device(h_2d.device())?.to_dtype(DType::F32)?;
-        let xm = h_f32.matmul(&mu.unsqueeze(1)?)?.squeeze(1)?.to_vec1::<f32>()?;
+        let mu = guard
+            .mu_rest
+            .to_device(h_2d.device())?
+            .to_dtype(DType::F32)?;
+        let xm = h_f32
+            .matmul(&mu.unsqueeze(1)?)?
+            .squeeze(1)?
+            .to_vec1::<f32>()?;
         let xx = h_f32.sqr()?.sum(1)?.sqrt()?.to_vec1::<f32>()?;
         let bounds = xm
             .into_iter()
@@ -549,7 +545,8 @@ impl GuardedSamplerHead {
         let h_2d = hidden.reshape((m, k))?;
         let bitmask = cfg.grammar_bitmask.as_deref();
 
-        let core_logits_t = matmul_lm_weight(&self.inner.w_core, &h_2d, self.inner.b_core.as_ref())?;
+        let core_logits_t =
+            matmul_lm_weight(&self.inner.w_core, &h_2d, self.inner.b_core.as_ref())?;
         let core_logits = core_logits_t.to_vec2::<f32>()?;
         let upper_bounds = self.cs_upper_bounds(&h_2d)?;
 
@@ -580,9 +577,7 @@ impl GuardedSamplerHead {
                 .collect();
 
             // Sort descending by (logit, reverse vocab_id) for deterministic tie-breaking.
-            cands.sort_unstable_by(|a, b| {
-                b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0))
-            });
+            cands.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
             let needs_rescue = if let (Some(ub), Some(_), true) =
                 (&upper_bounds, &self.inner.w_rest, rest_has_any_allowed)
@@ -617,8 +612,8 @@ impl GuardedSamplerHead {
             if let Some(w_rest) = &self.inner.w_rest {
                 let row_idx = Tensor::from_vec(rescue_rows.clone(), (r_count,), dev)?;
                 let h_sub = h_2d.index_select(&row_idx, 0)?.contiguous()?;
-                let rest_logits =
-                    matmul_lm_weight(w_rest, &h_sub, self.inner.b_rest.as_ref())?.to_vec2::<f32>()?;
+                let rest_logits = matmul_lm_weight(w_rest, &h_sub, self.inner.b_rest.as_ref())?
+                    .to_vec2::<f32>()?;
                 for (ki, &orig_r) in rescue_rows.iter().enumerate() {
                     let cands = &mut per_row_cands[orig_r as usize];
                     for (&gid, &val) in self.rest_ids_host.iter().zip(rest_logits[ki].iter()) {
@@ -626,9 +621,7 @@ impl GuardedSamplerHead {
                             cands.push((gid, val));
                         }
                     }
-                    cands.sort_unstable_by(|a, b| {
-                        b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0))
-                    });
+                    cands.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
                 }
             }
         }
@@ -645,7 +638,11 @@ impl GuardedSamplerHead {
                 continue;
             }
             let max_logit = cands[0].1;
-            let k_lim = cfg.top_k.filter(|&tk| tk > 0).unwrap_or(cands.len()).min(cands.len());
+            let k_lim = cfg
+                .top_k
+                .filter(|&tk| tk > 0)
+                .unwrap_or(cands.len())
+                .min(cands.len());
             let min_thresh = min_p_offset.map(|off| max_logit + off);
 
             let mut best_gumbel = f32::NEG_INFINITY;
@@ -685,9 +682,8 @@ impl GuardedSamplerHead {
         let m = hidden.elem_count() / k.max(1);
         let h_2d = hidden.reshape((m, k))?;
 
-        let core_logits =
-            matmul_lm_weight(&self.inner.w_core, &h_2d, self.inner.b_core.as_ref())?
-                .to_vec2::<f32>()?;
+        let core_logits = matmul_lm_weight(&self.inner.w_core, &h_2d, self.inner.b_core.as_ref())?
+            .to_vec2::<f32>()?;
         let upper_bounds = self.cs_upper_bounds(&h_2d)?;
 
         let mut rows_top3 = Vec::with_capacity(m);
@@ -714,8 +710,8 @@ impl GuardedSamplerHead {
             if let Some(w_rest) = &self.inner.w_rest {
                 let row_idx = Tensor::from_vec(rescue_rows.clone(), (r_count,), dev)?;
                 let h_sub = h_2d.index_select(&row_idx, 0)?.contiguous()?;
-                let rest_logits =
-                    matmul_lm_weight(w_rest, &h_sub, self.inner.b_rest.as_ref())?.to_vec2::<f32>()?;
+                let rest_logits = matmul_lm_weight(w_rest, &h_sub, self.inner.b_rest.as_ref())?
+                    .to_vec2::<f32>()?;
                 for (ki, &orig_r) in rescue_rows.iter().enumerate() {
                     let row = &mut rows_top3[orig_r as usize];
                     for (&gid, &v) in self.rest_ids_host.iter().zip(rest_logits[ki].iter()) {
@@ -780,7 +776,11 @@ mod sampler_tests {
             .map(|i| {
                 let r = i / k;
                 let c = i % k;
-                if c == r { 2.0 } else { (((i as f32) * 0.19).cos()) * 0.1 }
+                if c == r {
+                    2.0
+                } else {
+                    (((i as f32) * 0.19).cos()) * 0.1
+                }
             })
             .collect();
         let w_full = Tensor::from_vec(w_data, (v_full, k), &dev)?;

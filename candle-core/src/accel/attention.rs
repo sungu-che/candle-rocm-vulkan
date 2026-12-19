@@ -344,7 +344,11 @@ impl PageTable {
         if i >= FA_MAX_PAGES {
             bail!("paged attention: more than {FA_MAX_PAGES} blocks")
         }
-        if rows > k_cap.max(1) || rows > v_cap.max(1) || k_cap > u32::MAX as usize || v_cap > u32::MAX as usize {
+        if rows > k_cap.max(1)
+            || rows > v_cap.max(1)
+            || k_cap > u32::MAX as usize
+            || v_cap > u32::MAX as usize
+        {
             bail!("paged attention: block of {rows} rows with capacities {k_cap} / {v_cap}")
         }
         self.k[i] = k;
@@ -358,7 +362,10 @@ impl PageTable {
 
     /// Total number of keys.
     pub fn total_rows(&self) -> usize {
-        self.rows[..self.n as usize].iter().map(|&r| r as usize).sum()
+        self.rows[..self.n as usize]
+            .iter()
+            .map(|&r| r as usize)
+            .sum()
     }
 
     /// The table as 64-bit words in memory order (kernel argument buffers of the ROCm backend).
@@ -558,7 +565,11 @@ pub fn split_count_bandwidth_aware(
             // Target 12 workgroups/CU for coalesced warp-per-key decode (down from 64 latency-bound).
             let by_cu = (12usize * cu).div_ceil(workgroups).max(1);
             // Roofline cap: fa_combine F32 traffic (4 * S * rows * (d + 1)) <= 0.15 * B_kv
-            let b_kv = 2.0f64 * (workgroups as f64) * (lk as f64) * (d as f64) * (kv_bytes_per_elem as f64);
+            let b_kv = 2.0f64
+                * (workgroups as f64)
+                * (lk as f64)
+                * (d as f64)
+                * (kv_bytes_per_elem as f64);
             let comb_per_split = 4.0f64 * (rows as f64) * ((d + 1) as f64);
             let s_bw = if comb_per_split > 0.0 {
                 ((0.15 * b_kv) / comb_per_split).floor().max(1.0) as usize
@@ -645,9 +656,7 @@ pub fn kernel_name(plan: &FaPlan, q: DType, kv: DType) -> Result<String> {
 /// same dtype, FP8 (e4m3), or exact F16 / BF16 K/V with F32 queries (converted to f32 in the
 /// kernels, f32 math).
 pub fn kv_dtype_supported(q: DType, kv: DType) -> bool {
-    kv == q
-        || kv == DType::F8E4M3
-        || (q == DType::F32 && matches!(kv, DType::F16 | DType::BF16))
+    kv == q || kv == DType::F8E4M3 || (q == DType::F32 && matches!(kv, DType::F16 | DType::BF16))
 }
 
 /// Kernel name of the paged row kernel for query / KV dtypes.
@@ -860,7 +869,8 @@ pub fn reference_flashmask_attention(
                             continue;
                         }
                     }
-                    let kv = &inp.k[((bi * lk + j) * hkv + hk) * d..((bi * lk + j) * hkv + hk + 1) * d];
+                    let kv =
+                        &inp.k[((bi * lk + j) * hkv + hk) * d..((bi * lk + j) * hkv + hk + 1) * d];
                     let dot: f32 = qv.iter().zip(kv).map(|(x, y)| x * y).sum();
                     let mut sc = dot * scale + kv_log_mass.map_or(0.0, |m| m[j]);
                     if softcap > 0.0 {
@@ -887,7 +897,8 @@ pub fn reference_flashmask_attention(
                     for j in 0..lk {
                         let p = scores[j] * inv;
                         if p != 0.0 {
-                            let vv = &inp.v[((bi * lk + j) * hkv + hk) * d..((bi * lk + j) * hkv + hk + 1) * d];
+                            let vv = &inp.v[((bi * lk + j) * hkv + hk) * d
+                                ..((bi * lk + j) * hkv + hk + 1) * d];
                             for dd in 0..d {
                                 out[orow * d + dd] += p * vv[dd];
                             }
@@ -1049,8 +1060,14 @@ mod tests {
     #[test]
     fn kernel_names() {
         let row = FaPlan::Row { splits: 1 };
-        assert_eq!(kernel_name(&row, DType::F32, DType::F16).unwrap(), "fa_row_f32_f16");
-        assert_eq!(kernel_name(&row, DType::F32, DType::BF16).unwrap(), "fa_row_f32_bf16");
+        assert_eq!(
+            kernel_name(&row, DType::F32, DType::F16).unwrap(),
+            "fa_row_f32_f16"
+        );
+        assert_eq!(
+            kernel_name(&row, DType::F32, DType::BF16).unwrap(),
+            "fa_row_f32_bf16"
+        );
         assert!(kernel_name(&row, DType::BF16, DType::F16).is_err());
         assert!(kernel_name(&row, DType::F16, DType::F32).is_err());
         assert_eq!(
@@ -1087,7 +1104,10 @@ mod tests {
         assert_eq!(l.name, "fa_rowpg4_bf16_fp8");
         p.gqa_pack = false;
         let l = row_launch(&geom, &p, 16, DType::F32, DType::F32, true).unwrap();
-        assert_eq!((l.name.as_str(), l.grid.0, l.group), ("fa_rowp_f32_f32", 16, 1));
+        assert_eq!(
+            (l.name.as_str(), l.grid.0, l.group),
+            ("fa_rowp_f32_f32", 16, 1)
+        );
         assert_eq!(row_group(16, 8), 2);
         assert_eq!(row_group(32, 2), 8);
         assert_eq!(row_group(12, 4), 1);

@@ -630,7 +630,8 @@ impl QCudaStorage {
             };
             let esz = input.dtype().size_in_bytes();
             let x_owned;
-            let (x_ref, x_off) = if input_l.is_contiguous() && (input_l.start_offset() * esz) % 16 == 0
+            let (x_ref, x_off) = if input_l.is_contiguous()
+                && (input_l.start_offset() * esz) % 16 == 0
             {
                 (input, input_l.start_offset())
             } else {
@@ -927,14 +928,30 @@ impl QCudaStorage {
             let tile_rows = w8a16::dequant_tile_rows(k, compute).min(n);
             let bs = self.dtype.block_size();
             let tsz = self.dtype.type_size();
-            w8a16::gemm_tiles_ws(&self.device, xc, xoff, rows, n, k, tile_rows, |r0, nr, dst_ptr| {
-                let elem_off = r0 * k;
-                let elem_cnt = nr * k;
-                let byte_off = elem_off / bs * tsz;
-                let byte_len = elem_cnt.div_ceil(bs) * tsz;
-                let view = self.data.inner.slice(byte_off..byte_off + byte_len);
-                w8a16::dequantize_blocks_into_ptr(&self.device, &view, self.dtype, elem_cnt, compute, dst_ptr)
-            })?
+            w8a16::gemm_tiles_ws(
+                &self.device,
+                xc,
+                xoff,
+                rows,
+                n,
+                k,
+                tile_rows,
+                |r0, nr, dst_ptr| {
+                    let elem_off = r0 * k;
+                    let elem_cnt = nr * k;
+                    let byte_off = elem_off / bs * tsz;
+                    let byte_len = elem_cnt.div_ceil(bs) * tsz;
+                    let view = self.data.inner.slice(byte_off..byte_off + byte_len);
+                    w8a16::dequantize_blocks_into_ptr(
+                        &self.device,
+                        &view,
+                        self.dtype,
+                        elem_cnt,
+                        compute,
+                        dst_ptr,
+                    )
+                },
+            )?
         } else {
             let tile_rows = if w8a16::dq_supported(self.dtype) {
                 w8a16::dequant_tile_rows(k, compute).min(n)
@@ -971,7 +988,10 @@ impl QCudaStorage {
         }
         let (n, k) = self_shape.dims2()?;
         let dims = x_l.shape().dims();
-        if dims.is_empty() || dims[dims.len() - 1] != k || !k.is_multiple_of(self.dtype.block_size()) {
+        if dims.is_empty()
+            || dims[dims.len() - 1] != k
+            || !k.is_multiple_of(self.dtype.block_size())
+        {
             return Ok(None);
         }
         let in_dtype = x.dtype();
@@ -1229,10 +1249,7 @@ impl QCudaStorage {
         for s in storages {
             let n = s.data.len;
             if n > 0 {
-                dev.memcpy_dtod(
-                    &s.data.inner.slice(..n),
-                    &mut inner.slice_mut(off..off + n),
-                )?;
+                dev.memcpy_dtod(&s.data.inner.slice(..n), &mut inner.slice_mut(off..off + n))?;
                 off += n;
             }
         }

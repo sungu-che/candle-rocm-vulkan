@@ -19,7 +19,9 @@
 
 use super::{cpu, GdnConfig, GdnHeadOrder, GdnInputs, GdnOutput};
 use crate::op::BackpropOp;
-use crate::{bail, DType, Device, Layout, MetalDevice, MetalError, MetalStorage, Result, Storage, Tensor};
+use crate::{
+    bail, DType, Device, Layout, MetalDevice, MetalError, MetalStorage, Result, Storage, Tensor,
+};
 use candle_metal_kernels::metal::{Buffer, ComputeCommandEncoder, ComputePipeline};
 use objc2_metal::{MTLCompileOptions, MTLSize};
 use std::collections::HashMap;
@@ -225,7 +227,8 @@ struct GdnScanParams {
 /// thread memory). Built without fast math.
 fn pipelines(m: &MetalDevice, dk_max: usize) -> Result<(ComputePipeline, ComputePipeline)> {
     type Key = (crate::metal_backend::DeviceId, usize);
-    static PIPES: OnceLock<Mutex<HashMap<Key, (ComputePipeline, ComputePipeline)>>> = OnceLock::new();
+    static PIPES: OnceLock<Mutex<HashMap<Key, (ComputePipeline, ComputePipeline)>>> =
+        OnceLock::new();
     let pipes = PIPES.get_or_init(|| Mutex::new(HashMap::new()));
     let key = (m.id(), dk_max);
     if let Some(p) = pipes.lock().ok().and_then(|g| g.get(&key).cloned()) {
@@ -334,11 +337,26 @@ pub(super) fn gated_delta_rule(inp: &GdnInputs, cfg: &GdnConfig) -> Result<GdnOu
         eps: cfg.l2norm_eps,
         scale: (1.0 / (dk as f64).sqrt()) as f32,
     };
-    let conv_tpg = c.min(64).min(conv_pipe.max_total_threads_per_threadgroup()).max(1);
-    let scan_tpg = SCAN_TPG.min(scan_pipe.max_total_threads_per_threadgroup()).max(1);
+    let conv_tpg = c
+        .min(64)
+        .min(conv_pipe.max_total_threads_per_threadgroup())
+        .max(1);
+    let scan_tpg = SCAN_TPG
+        .min(scan_pipe.max_total_threads_per_threadgroup())
+        .max(1);
     {
         // Absent conv state / bias: bind x in their place (never read).
-        let ins = [Some(&xf), cs.as_ref(), Some(&w), bias.as_ref(), Some(&a), Some(&b), Some(&na), Some(&dtb), Some(&s_in)];
+        let ins = [
+            Some(&xf),
+            cs.as_ref(),
+            Some(&w),
+            bias.as_ref(),
+            Some(&a),
+            Some(&b),
+            Some(&na),
+            Some(&dtb),
+            Some(&s_in),
+        ];
         let guards: Vec<_> = ins
             .iter()
             .map(|t| t.unwrap_or(&xf).storage_and_layout())
@@ -468,12 +486,21 @@ fn check(m: &MetalDevice) -> Result<f32> {
         cpu_t(det(bsz * c * (kw - 1), 4, 1.0), &[bsz, c, kw - 1])?,
         cpu_t(det(bsz * t * hv, 5, 1.0), &[bsz, t, hv])?,
         cpu_t(det(bsz * t * hv, 6, 1.0), &[bsz, t, hv])?,
-        cpu_t(det(hv, 7, 0.5).into_iter().map(|x| -(x.abs() + 0.1)).collect(), &[hv])?,
+        cpu_t(
+            det(hv, 7, 0.5)
+                .into_iter()
+                .map(|x| -(x.abs() + 0.1))
+                .collect(),
+            &[hv],
+        )?,
         cpu_t(det(hv, 8, 0.5), &[hv])?,
         cpu_t(det(bsz * hv * 32 * 32, 9, 0.2), &[bsz, hv, 32, 32])?,
     ];
     let dev = Device::Metal(m.clone());
-    let gpu: Vec<Tensor> = host.iter().map(|x| x.to_device(&dev)).collect::<Result<_>>()?;
+    let gpu: Vec<Tensor> = host
+        .iter()
+        .map(|x| x.to_device(&dev))
+        .collect::<Result<_>>()?;
     let inputs = |v: &[Tensor]| -> [Tensor; 9] { std::array::from_fn(|i| v[i].clone()) };
     let run = |v: [Tensor; 9], metal: bool| -> Result<GdnOutput> {
         let inp = GdnInputs {

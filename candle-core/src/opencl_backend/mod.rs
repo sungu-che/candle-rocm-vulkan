@@ -44,7 +44,14 @@ extern "C" {
         properties: *const std::ffi::c_void,
         num_devices: u32,
         devices: *const usize,
-        pfn_notify: Option<unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, usize, *mut std::ffi::c_void)>,
+        pfn_notify: Option<
+            unsafe extern "C" fn(
+                *const std::ffi::c_void,
+                *const std::ffi::c_void,
+                usize,
+                *mut std::ffi::c_void,
+            ),
+        >,
         user_data: *mut std::ffi::c_void,
         errcode_ret: *mut i32,
     ) -> usize;
@@ -368,10 +375,28 @@ impl BackendStorage for OpenClStorage {
         if kernels::native_enabled() && native_ok(layout, self.numel) && self.dtype == DType::F32 {
             let n = self.numel;
             let out_buf = create_buffer(self.device.context(), n * 4, cl::CL_MEM_READ_WRITE)?;
-            match kernels::run_affine(self.device.context(), self.device.device_id, self.device.queue(),
-                self.buffer, out_buf, n, mul as f32, add as f32) {
-                Ok(()) => { kernels::note_native_exec(); return Ok(OpenClStorage { buffer: out_buf, dtype: self.dtype, numel: self.numel, device: self.device.clone() }); }
-                Err(_) => { unsafe { clReleaseMemObject(out_buf) }; },
+            match kernels::run_affine(
+                self.device.context(),
+                self.device.device_id,
+                self.device.queue(),
+                self.buffer,
+                out_buf,
+                n,
+                mul as f32,
+                add as f32,
+            ) {
+                Ok(()) => {
+                    kernels::note_native_exec();
+                    return Ok(OpenClStorage {
+                        buffer: out_buf,
+                        dtype: self.dtype,
+                        numel: self.numel,
+                        device: self.device.clone(),
+                    });
+                }
+                Err(_) => {
+                    unsafe { clReleaseMemObject(out_buf) };
+                }
             }
         }
         let cpu = self.to_cpu_storage()?;
@@ -411,13 +436,34 @@ impl BackendStorage for OpenClStorage {
     }
 
     fn unary_impl<B: UnaryOpT>(&self, layout: &Layout) -> Result<Self> {
-        if kernels::native_enabled() && native_ok(layout, self.numel) && self.dtype == DType::F32 && kernels::has_unary(B::NAME) {
+        if kernels::native_enabled()
+            && native_ok(layout, self.numel)
+            && self.dtype == DType::F32
+            && kernels::has_unary(B::NAME)
+        {
             let n = self.numel;
             let out_buf = create_buffer(self.device.context(), n * 4, cl::CL_MEM_READ_WRITE)?;
-            match kernels::run_unary(self.device.context(), self.device.device_id, self.device.queue(),
-                B::NAME, self.buffer, out_buf, n) {
-                Ok(()) => { kernels::note_native_exec(); return Ok(OpenClStorage { buffer: out_buf, dtype: self.dtype, numel: self.numel, device: self.device.clone() }); }
-                Err(_) => { unsafe { clReleaseMemObject(out_buf) }; },
+            match kernels::run_unary(
+                self.device.context(),
+                self.device.device_id,
+                self.device.queue(),
+                B::NAME,
+                self.buffer,
+                out_buf,
+                n,
+            ) {
+                Ok(()) => {
+                    kernels::note_native_exec();
+                    return Ok(OpenClStorage {
+                        buffer: out_buf,
+                        dtype: self.dtype,
+                        numel: self.numel,
+                        device: self.device.clone(),
+                    });
+                }
+                Err(_) => {
+                    unsafe { clReleaseMemObject(out_buf) };
+                }
             }
         }
         let cpu = self.to_cpu_storage()?;
@@ -425,17 +471,44 @@ impl BackendStorage for OpenClStorage {
         self.device.storage_from_cpu_storage(&out)
     }
 
-    fn binary_impl<B: BinaryOpT>(&self, rhs: &Self, lhs_l: &Layout, rhs_l: &Layout) -> Result<Self> {
-        if kernels::native_enabled() && native_ok(lhs_l, self.numel) && native_ok(rhs_l, rhs.numel)
-            && self.dtype == DType::F32 && rhs.dtype == DType::F32 && self.numel == rhs.numel
+    fn binary_impl<B: BinaryOpT>(
+        &self,
+        rhs: &Self,
+        lhs_l: &Layout,
+        rhs_l: &Layout,
+    ) -> Result<Self> {
+        if kernels::native_enabled()
+            && native_ok(lhs_l, self.numel)
+            && native_ok(rhs_l, rhs.numel)
+            && self.dtype == DType::F32
+            && rhs.dtype == DType::F32
+            && self.numel == rhs.numel
             && kernels::has_binary(B::NAME)
         {
             let n = self.numel;
             let out_buf = create_buffer(self.device.context(), n * 4, cl::CL_MEM_READ_WRITE)?;
-            match kernels::run_binary(self.device.context(), self.device.device_id, self.device.queue(),
-                B::NAME, self.buffer, rhs.buffer, out_buf, n) {
-                Ok(()) => { kernels::note_native_exec(); return Ok(OpenClStorage { buffer: out_buf, dtype: self.dtype, numel: self.numel, device: self.device.clone() }); }
-                Err(_) => { unsafe { clReleaseMemObject(out_buf) }; },
+            match kernels::run_binary(
+                self.device.context(),
+                self.device.device_id,
+                self.device.queue(),
+                B::NAME,
+                self.buffer,
+                rhs.buffer,
+                out_buf,
+                n,
+            ) {
+                Ok(()) => {
+                    kernels::note_native_exec();
+                    return Ok(OpenClStorage {
+                        buffer: out_buf,
+                        dtype: self.dtype,
+                        numel: self.numel,
+                        device: self.device.clone(),
+                    });
+                }
+                Err(_) => {
+                    unsafe { clReleaseMemObject(out_buf) };
+                }
             }
         }
         let lhs = self.to_cpu_storage()?;
@@ -584,8 +657,11 @@ impl BackendStorage for OpenClStorage {
         lhs_l: &Layout,
         rhs_l: &Layout,
     ) -> Result<Self> {
-        if kernels::native_enabled() && native_ok(lhs_l, self.numel) && native_ok(rhs_l, rhs.numel)
-            && self.dtype == DType::F32 && rhs.dtype == DType::F32
+        if kernels::native_enabled()
+            && native_ok(lhs_l, self.numel)
+            && native_ok(rhs_l, rhs.numel)
+            && self.dtype == DType::F32
+            && rhs.dtype == DType::F32
         {
             // bmnk = (batch, m, n, k). Only a single non-batched tile is handled
             // natively (the common linear/attention case); batched matmuls fall back
@@ -593,14 +669,35 @@ impl BackendStorage for OpenClStorage {
             // which is exactly candle's row-major m@k times k@n when both operands
             // are contiguous (non-transposed) and start at element 0.
             let (batch, m, n, k) = bmnk;
-            if batch == 1 && m <= OPENCL_NATIVE_MAX_DIM && n <= OPENCL_NATIVE_MAX_DIM
-                && k <= OPENCL_NATIVE_MAX_DIM && rhs.numel <= OPENCL_NATIVE_MAX_DIM
+            if batch == 1
+                && m <= OPENCL_NATIVE_MAX_DIM
+                && n <= OPENCL_NATIVE_MAX_DIM
+                && k <= OPENCL_NATIVE_MAX_DIM
+                && rhs.numel <= OPENCL_NATIVE_MAX_DIM
             {
-                let out_buf = create_buffer(self.device.context(), m * n * 4, cl::CL_MEM_READ_WRITE)?;
-                match kernels::run_matmul(self.device.context(), self.device.device_id, self.device.queue(),
-                    self.buffer, rhs.buffer, out_buf, (m, n, k)) {
-                    Ok(()) => { kernels::note_native_exec(); return Ok(OpenClStorage { buffer: out_buf, dtype: self.dtype, numel: m * n, device: self.device.clone() }); }
-                    Err(_) => { unsafe { clReleaseMemObject(out_buf) }; }
+                let out_buf =
+                    create_buffer(self.device.context(), m * n * 4, cl::CL_MEM_READ_WRITE)?;
+                match kernels::run_matmul(
+                    self.device.context(),
+                    self.device.device_id,
+                    self.device.queue(),
+                    self.buffer,
+                    rhs.buffer,
+                    out_buf,
+                    (m, n, k),
+                ) {
+                    Ok(()) => {
+                        kernels::note_native_exec();
+                        return Ok(OpenClStorage {
+                            buffer: out_buf,
+                            dtype: self.dtype,
+                            numel: m * n,
+                            device: self.device.clone(),
+                        });
+                    }
+                    Err(_) => {
+                        unsafe { clReleaseMemObject(out_buf) };
+                    }
                 }
             }
         }
@@ -704,7 +801,9 @@ impl BackendDevice for OpenClDevice {
     }
 
     fn location(&self) -> crate::DeviceLocation {
-        crate::DeviceLocation::OpenCl { gpu_id: self.gpu_id }
+        crate::DeviceLocation::OpenCl {
+            gpu_id: self.gpu_id,
+        }
     }
 
     fn same_device(&self, other: &Self) -> bool {
@@ -713,8 +812,7 @@ impl BackendDevice for OpenClDevice {
         // would let two *independent* `new(0)` contexts look equal and route
         // cross-context operations down the native path, silently failing their
         // kernels and falling back to CPU.
-        self.gpu_id == other.gpu_id
-            && std::sync::Arc::ptr_eq(&self.inner, &other.inner)
+        self.gpu_id == other.gpu_id && std::sync::Arc::ptr_eq(&self.inner, &other.inner)
     }
 
     fn zeros_impl(&self, shape: &Shape, dtype: DType) -> Result<Self::Storage> {
@@ -822,8 +920,8 @@ mod tests {
     #[test]
     #[ignore]
     fn opencl_parity_native() -> crate::Result<()> {
-        use rand::{Rng, SeedableRng};
         use rand::rngs::StdRng;
+        use rand::{Rng, SeedableRng};
         let mut rng = StdRng::seed_from_u64(42);
 
         let dev = match crate::OpenClDevice::new(0) {
@@ -841,7 +939,9 @@ mod tests {
 
         macro_rules! gen {
             ($n:expr) => {{
-                (0..$n).map(|_| rng.gen_range(-2.0f32..2.0)).collect::<Vec<f32>>()
+                (0..$n)
+                    .map(|_| rng.gen_range(-2.0f32..2.0))
+                    .collect::<Vec<f32>>()
             }};
         }
 
@@ -853,7 +953,9 @@ mod tests {
                 if a[i].abs() + b[i].abs() > 1.0 {
                     d /= (a[i].abs() + b[i].abs()).max(1e-6);
                 }
-                if !d.is_finite() || d > worst { worst = d; }
+                if !d.is_finite() || d > worst {
+                    worst = d;
+                }
             }
             eprintln!("  {what}: worst rel diff = {worst:.3e} (len {})", a.len());
             assert!(worst < tol, "{what}: parity FAILED worst={worst:.3e}");
@@ -862,11 +964,15 @@ mod tests {
         // ---- affine: y = a*x + b ----
         let n = 4096;
         let cpu_v = gen!(n);
-        let mul = 1.5f32; let add = -0.25f32;
+        let mul = 1.5f32;
+        let add = -0.25f32;
         let cpu = Tensor::from_vec(cpu_v.clone(), (n,), &Device::Cpu)?;
         let got_cpu = cpu.affine(f64::from(mul), f64::from(add))?;
         let oc = Tensor::from_vec(cpu_v, (n,), &dev)?;
-        let got_oc = oc.affine(f64::from(mul), f64::from(add))?.to_device(&Device::Cpu)?.to_vec1::<f32>()?;
+        let got_oc = oc
+            .affine(f64::from(mul), f64::from(add))?
+            .to_device(&Device::Cpu)?
+            .to_vec1::<f32>()?;
         approx(&got_cpu.to_vec1::<f32>()?, &got_oc, 1e-3, "affine");
 
         // ---- unary: exp ----
@@ -878,7 +984,8 @@ mod tests {
         approx(&got_cpu.to_vec1::<f32>()?, &got_oc, 1e-3, "exp");
 
         // ---- binary: add ----
-        let a_v = gen!(n); let b_v = gen!(n);
+        let a_v = gen!(n);
+        let b_v = gen!(n);
         let ac = Tensor::from_vec(a_v.clone(), (n,), &Device::Cpu)?;
         let bc = Tensor::from_vec(b_v.clone(), (n,), &Device::Cpu)?;
         let got_cpu = ac.add(&bc)?;
@@ -887,30 +994,65 @@ mod tests {
         let got_oc = ao.add(&bo)?.to_device(&Device::Cpu)?.to_vec1::<f32>()?;
         approx(&got_cpu.to_vec1::<f32>()?, &got_oc, 1e-3, "add");
 
-
         // ---- matmul: A(m,k) @ B(k,n), single batch ----
         let (mm, _mk, mn, mk2) = (37usize, 64usize, 51usize, 64usize); // m,k,n; k==k2
-        let a_v = (0..mm * mk2).map(|i| ((i % 7) as f32 - 3.0) * 0.5).collect::<Vec<f32>>();
-        let b_v = (0..mk2 * mn).map(|i| ((i % 11) as f32 - 5.0) * 0.25).collect::<Vec<f32>>();
+        let a_v = (0..mm * mk2)
+            .map(|i| ((i % 7) as f32 - 3.0) * 0.5)
+            .collect::<Vec<f32>>();
+        let b_v = (0..mk2 * mn)
+            .map(|i| ((i % 11) as f32 - 5.0) * 0.25)
+            .collect::<Vec<f32>>();
         let ac = Tensor::from_vec(a_v.clone(), (mm, mk2), &Device::Cpu)?;
         let bc = Tensor::from_vec(b_v.clone(), (mk2, mn), &Device::Cpu)?;
         let got_cpu = ac.matmul(&bc)?;
         let ao = Tensor::from_vec(a_v, (mm, mk2), &dev)?;
         let bo = Tensor::from_vec(b_v, (mk2, mn), &dev)?;
-        let got_oc = ao.matmul(&bo)?.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
-        approx(&got_cpu.flatten_all()?.to_vec1::<f32>()?, &got_oc, 1e-2, "matmul(37,64,51)");
+        let got_oc = ao
+            .matmul(&bo)?
+            .to_device(&Device::Cpu)?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
+        approx(
+            &got_cpu.flatten_all()?.to_vec1::<f32>()?,
+            &got_oc,
+            1e-2,
+            "matmul(37,64,51)",
+        );
 
         // ---- matmul orientation check: transpose one operand (non-contiguous), must fall back / match ----
         // Build a transposed weight w (n x k) stored row-major then transpose for k x n view.
         let (mm2, mk4, mn2) = (16usize, 32usize, 24usize);
-        let w_v = (0..mn2 * mk4).map(|i| ((i % 13) as f32 - 6.0) * 0.3).collect::<Vec<f32>>(); // n x k row-major
+        let w_v = (0..mn2 * mk4)
+            .map(|i| ((i % 13) as f32 - 6.0) * 0.3)
+            .collect::<Vec<f32>>(); // n x k row-major
         let wc = Tensor::from_vec(w_v.clone(), (mn2, mk4), &Device::Cpu)?.t()?; // (k x n) transposed view
-        let ac2 = Tensor::from_vec((0..mm2 * mk4).map(|i| ((i % 5) as f32 - 2.0) * 0.4).collect(), (mm2, mk4), &Device::Cpu)?;
+        let ac2 = Tensor::from_vec(
+            (0..mm2 * mk4)
+                .map(|i| ((i % 5) as f32 - 2.0) * 0.4)
+                .collect(),
+            (mm2, mk4),
+            &Device::Cpu,
+        )?;
         let got_cpu2 = ac2.matmul(&wc)?;
         let wo = Tensor::from_vec(w_v, (mn2, mk4), &dev)?.t()?;
-        let ao2 = Tensor::from_vec((0..mm2 * mk4).map(|i| ((i % 5) as f32 - 2.0) * 0.4).collect(), (mm2, mk4), &dev)?;
-        let got_oc2 = ao2.matmul(&wo)?.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
-        approx(&got_cpu2.flatten_all()?.to_vec1::<f32>()?, &got_oc2, 1e-2, "matmul_transposed_weight");
+        let ao2 = Tensor::from_vec(
+            (0..mm2 * mk4)
+                .map(|i| ((i % 5) as f32 - 2.0) * 0.4)
+                .collect(),
+            (mm2, mk4),
+            &dev,
+        )?;
+        let got_oc2 = ao2
+            .matmul(&wo)?
+            .to_device(&Device::Cpu)?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
+        approx(
+            &got_cpu2.flatten_all()?.to_vec1::<f32>()?,
+            &got_oc2,
+            1e-2,
+            "matmul_transposed_weight",
+        );
 
         // ---- assert native kernels actually ran (not silent CPU fallback) ----
         let exec = kernels::native_exec_count() - exec0;

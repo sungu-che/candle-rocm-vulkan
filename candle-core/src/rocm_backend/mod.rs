@@ -14,8 +14,8 @@ mod storage;
 pub mod utils;
 mod vis_ops;
 
-pub(crate) use device::{GemmCall, GemmOutcome};
 pub use device::{GemmBackend, RocmDevice, RocmRuntimeInfo};
+pub(crate) use device::{GemmCall, GemmOutcome};
 pub use hip_runtime;
 pub use hip_sys;
 pub(crate) use storage::record_cpu_fallback;

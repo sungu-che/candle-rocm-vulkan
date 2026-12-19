@@ -292,7 +292,8 @@ impl Tensor {
                     }
                     Device::OpenCl(_) => {
                         return Err(Error::Msg(
-                            "OpenCL support for sub-byte dtypes is not implemented (M1)".to_string(),
+                            "OpenCL support for sub-byte dtypes is not implemented (M1)"
+                                .to_string(),
                         ));
                     }
                     Device::Vulkan(device) => {
@@ -307,7 +308,6 @@ impl Tensor {
                         Storage::Vulkan(device.storage_from_cpu_storage_owned(cpu_storage)?)
                     }
                 };
-
 
                 let op = BackpropOp::none();
                 Ok(from_storage(storage, shape, op, false))

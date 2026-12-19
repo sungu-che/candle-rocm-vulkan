@@ -208,7 +208,8 @@ impl RocmStorage {
         let dtype = self.dtype;
         let sfx = sfx(dtype)?;
         let dev = &self.device;
-        let q_elems = (args.b as usize) * (args.t as usize) * (args.hq as usize) * (args.d as usize);
+        let q_elems =
+            (args.b as usize) * (args.t as usize) * (args.hq as usize) * (args.d as usize);
         let q_out = dev.alloc(q_elems.max(1) * esz(dtype))?;
         if args.b > 0 && args.t > 0 && (args.hq + args.hkv) > 0 && args.d > 0 {
             let func = dev.get_func(Module::DecoderOps, &format!("rope_kv_write_{sfx}"))?;
@@ -342,10 +343,7 @@ impl RocmStorage {
         let fp8_buf = dev.alloc((rows * inter_dim).max(1))?;
         let scale_buf = dev.alloc((rows * (inter_dim / 32)).max(1) * 4)?;
         if rows > 0 && inter_dim > 0 {
-            let func = dev.get_func(
-                Module::DecoderOps,
-                &format!("silu_mul_hadamard_fp8_{sfx}"),
-            )?;
+            let func = dev.get_func(Module::DecoderOps, &format!("silu_mul_hadamard_fp8_{sfx}"))?;
             let mut la = LaunchArgs::new();
             la.ptr(self.ptr_at(gate_off))
                 .usize(gate_row_stride)
@@ -388,13 +386,12 @@ impl RocmStorage {
         let dtype = self.dtype;
         let sfx = sfx(dtype)?;
         let dev = &self.device;
-        let q_elems = (args.b as usize) * (args.t as usize) * (args.hq as usize) * (args.d as usize);
+        let q_elems =
+            (args.b as usize) * (args.t as usize) * (args.hq as usize) * (args.d as usize);
         let q_out = dev.alloc(q_elems.max(1) * esz(dtype))?;
         if args.b > 0 && args.t > 0 && (args.hq + args.hkv) > 0 && args.d > 0 {
-            let func = dev.get_func(
-                Module::DecoderOps,
-                &format!("rope_kv_write_indirect_{sfx}"),
-            )?;
+            let func =
+                dev.get_func(Module::DecoderOps, &format!("rope_kv_write_indirect_{sfx}"))?;
             let mut la = LaunchArgs::new();
             la.ptr(self.ptr_at(args.q_off))
                 .ptr(q_out.as_ptr())
@@ -468,7 +465,8 @@ impl RocmStorage {
         let y_buf = dev.alloc((rows * d).max(1) * esz(dtype))?;
         let inv_buf = dev.alloc(rows.max(1) * 4)?;
         if rows > 0 && d > 0 {
-            let func = dev.get_func(Module::DecoderOps, &format!("wan_rmsnorm_rope3d_fwd_{sfx}"))?;
+            let func =
+                dev.get_func(Module::DecoderOps, &format!("wan_rmsnorm_rope3d_fwd_{sfx}"))?;
             let flags = if plus_one { RES_RMS_PLUS_ONE_WEIGHT } else { 0 };
             let mut la = LaunchArgs::new();
             la.ptr(self.ptr_at(x_off))
@@ -525,7 +523,8 @@ impl RocmStorage {
         let dx_buf = dev.alloc((rows * d).max(1) * esz(dtype))?;
         let dw_part_buf = dev.alloc((rows * d).max(1) * 4)?;
         if rows > 0 && d > 0 {
-            let func = dev.get_func(Module::DecoderOps, &format!("wan_rmsnorm_rope3d_bwd_{sfx}"))?;
+            let func =
+                dev.get_func(Module::DecoderOps, &format!("wan_rmsnorm_rope3d_bwd_{sfx}"))?;
             let flags = if plus_one { RES_RMS_PLUS_ONE_WEIGHT } else { 0 };
             let mut la = LaunchArgs::new();
             la.ptr(self.ptr_at(dy_off))

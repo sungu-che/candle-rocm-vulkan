@@ -20,8 +20,16 @@ fn assert_close(a: &Tensor, b: &Tensor, what: &str) -> Result<()> {
     assert_eq!(a.dims(), b.dims(), "{what}: shape mismatch");
     assert_eq!(a.dtype(), b.dtype(), "{what}: dtype mismatch");
     let t = tol(a.dtype());
-    let va = a.to_device(&Device::Cpu)?.to_dtype(DType::F64)?.flatten_all()?.to_vec1::<f64>()?;
-    let vb = b.to_device(&Device::Cpu)?.to_dtype(DType::F64)?.flatten_all()?.to_vec1::<f64>()?;
+    let va = a
+        .to_device(&Device::Cpu)?
+        .to_dtype(DType::F64)?
+        .flatten_all()?
+        .to_vec1::<f64>()?;
+    let vb = b
+        .to_device(&Device::Cpu)?
+        .to_dtype(DType::F64)?
+        .flatten_all()?
+        .to_vec1::<f64>()?;
     for (i, (x, y)) in va.iter().zip(vb.iter()).enumerate() {
         if (x.is_nan() && y.is_nan()) || x == y {
             continue;
@@ -126,7 +134,11 @@ fn unary_ops() -> Result<()> {
         assert_close(&pg.powf(1.7)?, &p.powf(1.7)?, "powf")?;
     }
     let i = ints(&[5, 4], DType::I64, 50)?;
-    assert_close(&i.to_device(&dev)?.affine(2.0, 1.0)?, &i.affine(2.0, 1.0)?, "affine i64 (fallback)")?;
+    assert_close(
+        &i.to_device(&dev)?.affine(2.0, 1.0)?,
+        &i.affine(2.0, 1.0)?,
+        "affine i64 (fallback)",
+    )?;
     Ok(())
 }
 
@@ -147,7 +159,10 @@ fn binary_and_cmp_ops() -> Result<()> {
         let (a, b) = if dtype.is_float() {
             (randn(&[3, 4, 5], dtype)?, rand_pos(&[3, 1, 5], dtype)?)
         } else {
-            (ints(&[3, 4, 5], dtype, 10)?, ints(&[3, 1, 5], dtype, 5)?.affine(1.0, 1.0)?)
+            (
+                ints(&[3, 4, 5], dtype, 10)?,
+                ints(&[3, 1, 5], dtype, 5)?.affine(1.0, 1.0)?,
+            )
         };
         let ag = a.to_device(&dev)?;
         let bg = b.to_device(&dev)?;
@@ -157,8 +172,16 @@ fn binary_and_cmp_ops() -> Result<()> {
         }
         assert_close(&ag.broadcast_mul(&bg)?, &a.broadcast_mul(&b)?, "mul")?;
         assert_close(&ag.broadcast_div(&bg)?, &a.broadcast_div(&b)?, "div")?;
-        assert_close(&ag.broadcast_maximum(&bg)?, &a.broadcast_maximum(&b)?, "maximum")?;
-        assert_close(&ag.broadcast_minimum(&bg)?, &a.broadcast_minimum(&b)?, "minimum")?;
+        assert_close(
+            &ag.broadcast_maximum(&bg)?,
+            &a.broadcast_maximum(&b)?,
+            "maximum",
+        )?;
+        assert_close(
+            &ag.broadcast_minimum(&bg)?,
+            &a.broadcast_minimum(&b)?,
+            "minimum",
+        )?;
         assert_close(&ag.broadcast_lt(&bg)?, &a.broadcast_lt(&b)?, "lt")?;
         assert_close(&ag.broadcast_ge(&bg)?, &a.broadcast_ge(&b)?, "ge")?;
         assert_close(&ag.broadcast_eq(&bg)?, &a.broadcast_eq(&b)?, "eq")?;
@@ -166,7 +189,11 @@ fn binary_and_cmp_ops() -> Result<()> {
         let agt = ag.transpose(1, 2)?;
         let bt = b.transpose(1, 2)?;
         let bgt = bg.transpose(1, 2)?;
-        assert_close(&agt.broadcast_mul(&bgt)?, &at.broadcast_mul(&bt)?, "mul strided")?;
+        assert_close(
+            &agt.broadcast_mul(&bgt)?,
+            &at.broadcast_mul(&bt)?,
+            "mul strided",
+        )?;
         assert_close(&(&agt + &agt)?, &(&at + &at)?, "add strided same")?;
     }
     Ok(())
@@ -175,7 +202,15 @@ fn binary_and_cmp_ops() -> Result<()> {
 #[test]
 fn reductions() -> Result<()> {
     let dev = rocm();
-    for dtype in [DType::F32, DType::F64, DType::F16, DType::BF16, DType::U32, DType::I64, DType::U8] {
+    for dtype in [
+        DType::F32,
+        DType::F64,
+        DType::F16,
+        DType::BF16,
+        DType::U32,
+        DType::I64,
+        DType::U8,
+    ] {
         let x = if dtype.is_float() {
             randn(&[3, 37, 300], dtype)?
         } else {
@@ -192,11 +227,22 @@ fn reductions() -> Result<()> {
                 let s2 = x.sum_keepdim(d)?;
                 if dtype.is_float() {
                     let _ = s2;
-                    let a = s1.to_device(&Device::Cpu)?.to_dtype(DType::F64)?.flatten_all()?.to_vec1::<f64>()?;
-                    let b = x.to_dtype(DType::F64)?.sum_keepdim(d)?.flatten_all()?.to_vec1::<f64>()?;
+                    let a = s1
+                        .to_device(&Device::Cpu)?
+                        .to_dtype(DType::F64)?
+                        .flatten_all()?
+                        .to_vec1::<f64>()?;
+                    let b = x
+                        .to_dtype(DType::F64)?
+                        .sum_keepdim(d)?
+                        .flatten_all()?
+                        .to_vec1::<f64>()?;
                     for (i, (va, vb)) in a.iter().zip(b.iter()).enumerate() {
                         let rel = (va - vb).abs() / vb.abs().max(1.0);
-                        assert!(rel <= tol(dtype), "sum {dtype:?} dim {d} at {i}: rocm={va} exact={vb}");
+                        assert!(
+                            rel <= tol(dtype),
+                            "sum {dtype:?} dim {d} at {i}: rocm={va} exact={vb}"
+                        );
                     }
                 } else {
                     assert_close(&s1, &s2, "sum int")?;
@@ -206,14 +252,30 @@ fn reductions() -> Result<()> {
         let xt = x.transpose(0, 2)?;
         let xgt = xg.transpose(0, 2)?;
         assert_close(&xgt.max_keepdim(1)?, &xt.max_keepdim(1)?, "max strided")?;
-        assert_close(&xgt.argmax_keepdim(2)?, &xt.argmax_keepdim(2)?, "argmax strided")?;
-        assert_close(&xg.max_keepdim(2)?.max_keepdim(0)?, &x.max_keepdim(2)?.max_keepdim(0)?, "max chain")?;
+        assert_close(
+            &xgt.argmax_keepdim(2)?,
+            &xt.argmax_keepdim(2)?,
+            "argmax strided",
+        )?;
+        assert_close(
+            &xg.max_keepdim(2)?.max_keepdim(0)?,
+            &x.max_keepdim(2)?.max_keepdim(0)?,
+            "max chain",
+        )?;
     }
     let x = randn(&[2, 3], DType::F32)?;
     let xg = x.to_device(&dev)?;
-    assert_close(&xg.sum_keepdim((0, 1))?, &x.sum_keepdim((0, 1))?, "sum all small")?;
+    assert_close(
+        &xg.sum_keepdim((0, 1))?,
+        &x.sum_keepdim((0, 1))?,
+        "sum all small",
+    )?;
     let big = randn(&[1, 151936], DType::F32)?;
-    assert_close(&big.to_device(&dev)?.argmax_keepdim(1)?, &big.argmax_keepdim(1)?, "argmax vocab")?;
+    assert_close(
+        &big.to_device(&dev)?.argmax_keepdim(1)?,
+        &big.argmax_keepdim(1)?,
+        "argmax vocab",
+    )?;
     Ok(())
 }
 
@@ -231,9 +293,16 @@ fn casts() -> Result<()> {
         DType::F32,
         DType::F64,
     ];
-    let base = Tensor::new(&[[0.0f32, 1.5, -2.25, 300.7], [65535.0, 7.0, -0.5, 1e10]], &Device::Cpu)?;
+    let base = Tensor::new(
+        &[[0.0f32, 1.5, -2.25, 300.7], [65535.0, 7.0, -0.5, 1e10]],
+        &Device::Cpu,
+    )?;
     for &src in dtypes.iter() {
-        let s = if src.is_float() { base.to_dtype(src)? } else { base.abs()?.to_dtype(DType::U8)?.to_dtype(src)? };
+        let s = if src.is_float() {
+            base.to_dtype(src)?
+        } else {
+            base.abs()?.to_dtype(DType::U8)?.to_dtype(src)?
+        };
         let sg = s.to_device(&dev)?;
         for &dst in dtypes.iter() {
             let a = sg.to_dtype(dst)?;
@@ -245,7 +314,11 @@ fn casts() -> Result<()> {
         }
     }
     let f8 = base.to_dtype(DType::F8E4M3)?;
-    assert_close(&f8.to_device(&dev)?.to_dtype(DType::F32)?, &f8.to_dtype(DType::F32)?, "f8 fallback")?;
+    assert_close(
+        &f8.to_device(&dev)?.to_dtype(DType::F32)?,
+        &f8.to_dtype(DType::F32)?,
+        "f8 fallback",
+    )?;
     Ok(())
 }
 
@@ -257,17 +330,33 @@ fn where_and_indexing() -> Result<()> {
         let b = ints(&[1, 6], DType::U32, 5)?.to_dtype(dtype)?;
         let c = ints(&[4, 1], DType::U32, 2)?.to_dtype(DType::U8)?;
         let (ag, bg, cg) = (a.to_device(&dev)?, b.to_device(&dev)?, c.to_device(&dev)?);
-        let r = c.broadcast_as((4, 6))?.where_cond(&a, &b.broadcast_as((4, 6))?)?;
-        let rg = cg.broadcast_as((4, 6))?.where_cond(&ag, &bg.broadcast_as((4, 6))?)?;
+        let r = c
+            .broadcast_as((4, 6))?
+            .where_cond(&a, &b.broadcast_as((4, 6))?)?;
+        let rg = cg
+            .broadcast_as((4, 6))?
+            .where_cond(&ag, &bg.broadcast_as((4, 6))?)?;
         assert_close(&rg, &r, "where")?;
 
         for ids_dtype in [DType::U32, DType::I64, DType::U8] {
             let ids = Tensor::new(&[3u32, 0, 2, 2, 1], &Device::Cpu)?.to_dtype(ids_dtype)?;
             let idsg = ids.to_device(&dev)?;
-            assert_close(&ag.index_select(&idsg, 0)?, &a.index_select(&ids, 0)?, "index_select 0")?;
-            assert_close(&ag.index_select(&idsg, 1)?, &a.index_select(&ids, 1)?, "index_select 1")?;
+            assert_close(
+                &ag.index_select(&idsg, 0)?,
+                &a.index_select(&ids, 0)?,
+                "index_select 0",
+            )?;
+            assert_close(
+                &ag.index_select(&idsg, 1)?,
+                &a.index_select(&ids, 1)?,
+                "index_select 1",
+            )?;
             let at = a.t()?.contiguous()?;
-            assert_close(&ag.t()?.index_select(&idsg, 1)?, &at.index_select(&ids, 1)?, "index_select strided")?;
+            assert_close(
+                &ag.t()?.index_select(&idsg, 1)?,
+                &at.index_select(&ids, 1)?,
+                "index_select strided",
+            )?;
 
             let gids = ints(&[4, 3], DType::U32, 6)?.to_dtype(ids_dtype)?;
             let gidsg = gids.to_device(&dev)?;
@@ -276,16 +365,31 @@ fn where_and_indexing() -> Result<()> {
             if dtype.is_float() || dtype == DType::U32 {
                 let src = ints(&[4, 3], DType::U32, 4)?.to_dtype(dtype)?;
                 let srcg = src.to_device(&dev)?;
-                let sids = Tensor::new(&[[0u32, 1, 2], [3, 4, 5], [5, 0, 1], [2, 2, 3]], &Device::Cpu)?
-                    .to_dtype(ids_dtype)?;
+                let sids = Tensor::new(
+                    &[[0u32, 1, 2], [3, 4, 5], [5, 0, 1], [2, 2, 3]],
+                    &Device::Cpu,
+                )?
+                .to_dtype(ids_dtype)?;
                 let sidsg = sids.to_device(&dev)?;
-                assert_close(&ag.scatter(&sidsg, &srcg, 1)?, &a.scatter(&sids, &src, 1)?, "scatter")?;
-                assert_close(&ag.scatter_add(&sidsg, &srcg, 1)?, &a.scatter_add(&sids, &src, 1)?, "scatter_add")?;
+                assert_close(
+                    &ag.scatter(&sidsg, &srcg, 1)?,
+                    &a.scatter(&sids, &src, 1)?,
+                    "scatter",
+                )?;
+                assert_close(
+                    &ag.scatter_add(&sidsg, &srcg, 1)?,
+                    &a.scatter_add(&sids, &src, 1)?,
+                    "scatter_add",
+                )?;
                 let ia_ids = Tensor::new(&[1u32, 1, 3], &Device::Cpu)?.to_dtype(ids_dtype)?;
                 let ia_idsg = ia_ids.to_device(&dev)?;
                 let src2 = ints(&[3, 6], DType::U32, 3)?.to_dtype(dtype)?;
                 let src2g = src2.to_device(&dev)?;
-                assert_close(&ag.index_add(&ia_idsg, &src2g, 0)?, &a.index_add(&ia_ids, &src2, 0)?, "index_add")?;
+                assert_close(
+                    &ag.index_add(&ia_idsg, &src2g, 0)?,
+                    &a.index_add(&ia_ids, &src2, 0)?,
+                    "index_add",
+                )?;
             }
         }
     }
@@ -316,11 +420,31 @@ fn copies_and_cat() -> Result<()> {
         let a = ints(&[3, 4, 5], DType::U32, 97)?.to_dtype(dtype)?;
         let b = ints(&[3, 2, 5], DType::U32, 31)?.to_dtype(dtype)?;
         let (ag, bg) = (a.to_device(&dev)?, b.to_device(&dev)?);
-        assert_close(&Tensor::cat(&[&ag, &bg], 1)?, &Tensor::cat(&[&a, &b], 1)?, "cat 1")?;
-        assert_close(&Tensor::cat(&[&ag, &ag], 2)?, &Tensor::cat(&[&a, &a], 2)?, "cat 2")?;
-        assert_close(&Tensor::cat(&[&ag, &ag], 0)?, &Tensor::cat(&[&a, &a], 0)?, "cat 0")?;
-        assert_close(&ag.transpose(0, 2)?.contiguous()?, &a.transpose(0, 2)?.contiguous()?, "contiguous")?;
-        assert_close(&ag.narrow(1, 1, 2)?.contiguous()?, &a.narrow(1, 1, 2)?.contiguous()?, "narrow")?;
+        assert_close(
+            &Tensor::cat(&[&ag, &bg], 1)?,
+            &Tensor::cat(&[&a, &b], 1)?,
+            "cat 1",
+        )?;
+        assert_close(
+            &Tensor::cat(&[&ag, &ag], 2)?,
+            &Tensor::cat(&[&a, &a], 2)?,
+            "cat 2",
+        )?;
+        assert_close(
+            &Tensor::cat(&[&ag, &ag], 0)?,
+            &Tensor::cat(&[&a, &a], 0)?,
+            "cat 0",
+        )?;
+        assert_close(
+            &ag.transpose(0, 2)?.contiguous()?,
+            &a.transpose(0, 2)?.contiguous()?,
+            "contiguous",
+        )?;
+        assert_close(
+            &ag.narrow(1, 1, 2)?.contiguous()?,
+            &a.narrow(1, 1, 2)?.contiguous()?,
+            "narrow",
+        )?;
         assert_close(&ag.i((.., 2..4, 1))?, &a.i((.., 2..4, 1))?, "index op")?;
         let x = Tensor::stack(&[&ag, &ag], 0)?;
         let y = Tensor::stack(&[&a, &a], 0)?;
@@ -332,8 +456,12 @@ fn copies_and_cat() -> Result<()> {
         assert_close(&s, &sc, "slice_set")?;
         let big = ints(&[2, 3, 4, 5, 2, 3, 2, 2, 3, 2], DType::U32, 1000)?.to_dtype(dtype)?;
         let bigg = big.to_device(&dev)?;
-        let perm = big.permute(vec![9usize, 0, 8, 1, 7, 2, 6, 3, 5, 4])?.contiguous()?;
-        let permg = bigg.permute(vec![9usize, 0, 8, 1, 7, 2, 6, 3, 5, 4])?.contiguous()?;
+        let perm = big
+            .permute(vec![9usize, 0, 8, 1, 7, 2, 6, 3, 5, 4])?
+            .contiguous()?;
+        let permg = bigg
+            .permute(vec![9usize, 0, 8, 1, 7, 2, 6, 3, 5, 4])?
+            .contiguous()?;
         assert_close(&permg, &perm, "high rank permute")?;
     }
     Ok(())
@@ -342,7 +470,9 @@ fn copies_and_cat() -> Result<()> {
 fn mm_ref(a: &Tensor, b: &Tensor) -> Result<Tensor> {
     let dt = a.dtype();
     if dt == DType::BF16 || dt == DType::F16 {
-        a.to_dtype(DType::F32)?.matmul(&b.to_dtype(DType::F32)?)?.to_dtype(dt)
+        a.to_dtype(DType::F32)?
+            .matmul(&b.to_dtype(DType::F32)?)?
+            .to_dtype(dt)
     } else {
         a.matmul(b)
     }
@@ -351,7 +481,9 @@ fn mm_ref(a: &Tensor, b: &Tensor) -> Result<Tensor> {
 fn bmm_ref(a: &Tensor, b: &Tensor) -> Result<Tensor> {
     let dt = a.dtype();
     if dt == DType::BF16 || dt == DType::F16 {
-        a.to_dtype(DType::F32)?.broadcast_matmul(&b.to_dtype(DType::F32)?)?.to_dtype(dt)
+        a.to_dtype(DType::F32)?
+            .broadcast_matmul(&b.to_dtype(DType::F32)?)?
+            .to_dtype(dt)
     } else {
         a.broadcast_matmul(b)
     }
@@ -401,7 +533,8 @@ fn matmuls() -> Result<()> {
         let v1 = randn(&[5], dtype)?;
         let m1 = randn(&[3, 5], dtype)?;
         assert_close(
-            &m1.to_device(&dev)?.matmul(&v1.to_device(&dev)?.unsqueeze(1)?)?,
+            &m1.to_device(&dev)?
+                .matmul(&v1.to_device(&dev)?.unsqueeze(1)?)?,
             &mm_ref(&m1, &v1.unsqueeze(1)?)?,
             "matvec",
         )?;
@@ -487,13 +620,23 @@ fn quantized_dequantize_and_matmul() -> Result<()> {
         let deq_cpu = q_cpu.dequantize(&Device::Cpu)?;
         let q_gpu = QTensor::quantize_onto(&w, dtype, &dev)?;
         assert!(q_gpu.device().is_rocm());
-        assert_eq!(q_gpu.data()?.as_ref(), q_cpu.data()?.as_ref(), "{dtype:?} data");
+        assert_eq!(
+            q_gpu.data()?.as_ref(),
+            q_cpu.data()?.as_ref(),
+            "{dtype:?} data"
+        );
         let deq_gpu = q_gpu.dequantize(&dev)?;
         assert!(deq_gpu.device().is_rocm());
-        let a = deq_gpu.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
+        let a = deq_gpu
+            .to_device(&Device::Cpu)?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
         let b = deq_cpu.flatten_all()?.to_vec1::<f32>()?;
         for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
-            assert!((x - y).abs() <= 1e-6 * y.abs().max(1.0), "{dtype:?} dequant {i}: {x} vs {y}");
+            assert!(
+                (x - y).abs() <= 1e-6 * y.abs().max(1.0),
+                "{dtype:?} dequant {i}: {x} vs {y}"
+            );
         }
         let dq16 = q_gpu.dequantize_f16(&dev)?;
         assert_close(&dq16, &deq_cpu.to_dtype(DType::F16)?, "dequantize_f16")?;
@@ -506,7 +649,10 @@ fn quantized_dequantize_and_matmul() -> Result<()> {
             let r_gpu = mm_gpu.forward(&x.to_device(&dev)?)?;
             let r_ref = x.matmul(&deq_cpu.t()?.unsqueeze(0)?)?;
             assert!(r_gpu.device().is_rocm());
-            let diff = (r_gpu.to_device(&Device::Cpu)? - &r_ref)?.abs()?.max_all()?.to_scalar::<f32>()?;
+            let diff = (r_gpu.to_device(&Device::Cpu)? - &r_ref)?
+                .abs()?
+                .max_all()?
+                .to_scalar::<f32>()?;
             assert!(diff < 2e-3, "{dtype:?} qmatmul rows {rows}: diff {diff}");
             let diff_cpu = (r_cpu - &r_ref)?.abs()?.max_all()?.to_scalar::<f32>()?;
             let _ = diff_cpu;
@@ -567,7 +713,10 @@ fn conv_half_fallback() -> Result<()> {
         let x = randn(&[2, 4, 9], dtype)?;
         let w = randn(&[6, 4, 3], dtype)?;
         let r = x.to_device(&dev)?.conv1d(&w.to_device(&dev)?, 1, 1, 1, 1)?;
-        let r_ref = x.to_dtype(DType::F32)?.conv1d(&w.to_dtype(DType::F32)?, 1, 1, 1, 1)?.to_dtype(dtype)?;
+        let r_ref = x
+            .to_dtype(DType::F32)?
+            .conv1d(&w.to_dtype(DType::F32)?, 1, 1, 1, 1)?
+            .to_dtype(dtype)?;
         assert!(r.device().is_rocm());
         assert_close(&r, &r_ref, "conv1d")?;
         let x2 = randn(&[1, 3, 7, 6], dtype)?;
@@ -592,27 +741,92 @@ fn f8e4m3_casts() -> Result<()> {
         .filter(|v| v.is_finite())
         .collect();
     vals.extend_from_slice(&[
-        0.0, -0.0, 1e-9, -1e-9, 0.0009765625, 0.001953125, 0.00146484375, 0.0029296875, 0.017578125, 3.3,
-        -7.77, 240.0, 447.9, 448.0, 449.0, 463.9, 464.0, 464.1, 1000.0, -1e30, 1e30, 0.1, 0.2, 0.3,
+        0.0,
+        -0.0,
+        1e-9,
+        -1e-9,
+        0.0009765625,
+        0.001953125,
+        0.00146484375,
+        0.0029296875,
+        0.017578125,
+        3.3,
+        -7.77,
+        240.0,
+        447.9,
+        448.0,
+        449.0,
+        463.9,
+        464.0,
+        464.1,
+        1000.0,
+        -1e30,
+        1e30,
+        0.1,
+        0.2,
+        0.3,
     ]);
     let base = Tensor::new(vals.as_slice(), &Device::Cpu)?;
-    for src in [DType::F32, DType::F64, DType::F16, DType::BF16, DType::U8, DType::U32, DType::I64, DType::I16, DType::I32] {
-        let x = if src.is_float() { base.to_dtype(src)? } else { base.abs()?.clamp(0f32, 250f32)?.to_dtype(src)? };
+    for src in [
+        DType::F32,
+        DType::F64,
+        DType::F16,
+        DType::BF16,
+        DType::U8,
+        DType::U32,
+        DType::I64,
+        DType::I16,
+        DType::I32,
+    ] {
+        let x = if src.is_float() {
+            base.to_dtype(src)?
+        } else {
+            base.abs()?.clamp(0f32, 250f32)?.to_dtype(src)?
+        };
         let cpu = x.to_dtype(DType::F8E4M3)?;
         let gpu = x.to_device(&dev)?.to_dtype(DType::F8E4M3)?;
         assert_eq!(gpu.dtype(), DType::F8E4M3);
-        let a: Vec<u8> = gpu.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<float8::F8E4M3>()?.iter().map(|v| v.to_bits()).collect();
-        let b: Vec<u8> = cpu.flatten_all()?.to_vec1::<float8::F8E4M3>()?.iter().map(|v| v.to_bits()).collect();
+        let a: Vec<u8> = gpu
+            .to_device(&Device::Cpu)?
+            .flatten_all()?
+            .to_vec1::<float8::F8E4M3>()?
+            .iter()
+            .map(|v| v.to_bits())
+            .collect();
+        let b: Vec<u8> = cpu
+            .flatten_all()?
+            .to_vec1::<float8::F8E4M3>()?
+            .iter()
+            .map(|v| v.to_bits())
+            .collect();
         assert_eq!(a, b, "{src:?} -> f8e4m3");
     }
     let all: Vec<float8::F8E4M3> = (0..=255u8).map(float8::F8E4M3::from_bits).collect();
     let f8 = Tensor::new(all.as_slice(), &Device::Cpu)?;
     let f8g = f8.to_device(&dev)?;
-    for dst in [DType::F32, DType::F64, DType::F16, DType::BF16, DType::U8, DType::U32, DType::I64, DType::I16, DType::I32, DType::F8E4M3] {
-        let a = f8g.to_dtype(dst)?.to_device(&Device::Cpu)?.to_dtype(DType::F64)?.to_vec1::<f64>()?;
+    for dst in [
+        DType::F32,
+        DType::F64,
+        DType::F16,
+        DType::BF16,
+        DType::U8,
+        DType::U32,
+        DType::I64,
+        DType::I16,
+        DType::I32,
+        DType::F8E4M3,
+    ] {
+        let a = f8g
+            .to_dtype(dst)?
+            .to_device(&Device::Cpu)?
+            .to_dtype(DType::F64)?
+            .to_vec1::<f64>()?;
         let b = f8.to_dtype(dst)?.to_dtype(DType::F64)?.to_vec1::<f64>()?;
         for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
-            assert!((x.is_nan() && y.is_nan()) || x == y, "f8e4m3 -> {dst:?} at {i}: {x} vs {y}");
+            assert!(
+                (x.is_nan() && y.is_nan()) || x == y,
+                "f8e4m3 -> {dst:?} at {i}: {x} vs {y}"
+            );
         }
     }
     let k = randn(&[1, 2, 5, 8], DType::BF16)?;
@@ -623,7 +837,11 @@ fn f8e4m3_casts() -> Result<()> {
     let cat_ref = Tensor::cat(&[&k8, &k8.narrow(2, 1, 3)?], 2)?.to_dtype(DType::BF16)?;
     assert_close(&back, &cat_ref, "f8 kv cat roundtrip")?;
     let strided = kg.transpose(1, 2)?.to_dtype(DType::F32)?;
-    assert_close(&strided, &k8.transpose(1, 2)?.to_dtype(DType::F32)?, "f8 strided cast")?;
+    assert_close(
+        &strided,
+        &k8.transpose(1, 2)?.to_dtype(DType::F32)?,
+        "f8 strided cast",
+    )?;
     Ok(())
 }
 
@@ -645,12 +863,20 @@ fn half_matmul_without_gemm_ex() -> Result<()> {
         for dtype in [DType::F16, DType::BF16] {
             let a = randn(&[2, 3, 7, 5], dtype)?;
             let bt = randn(&[2, 3, 4, 5], dtype)?;
-            let r = a.to_device(&dev)?.matmul(&bt.to_device(&dev)?.transpose(2, 3)?)?;
+            let r = a
+                .to_device(&dev)?
+                .matmul(&bt.to_device(&dev)?.transpose(2, 3)?)?;
             assert_eq!(r.dtype(), dtype);
-            assert_close(&r, &mm_ref(&a, &bt.transpose(2, 3)?)?, "half matmul via f32")?;
+            assert_close(
+                &r,
+                &mm_ref(&a, &bt.transpose(2, 3)?)?,
+                "half matmul via f32",
+            )?;
             let w = randn(&[9, 5], dtype)?;
             let x = randn(&[4, 6, 5], dtype)?;
-            let r2 = x.to_device(&dev)?.broadcast_matmul(&w.to_device(&dev)?.t()?)?;
+            let r2 = x
+                .to_device(&dev)?
+                .broadcast_matmul(&w.to_device(&dev)?.t()?)?;
             assert_close(&r2, &bmm_ref(&x, &w.t()?)?, "half broadcast matmul via f32")?;
         }
         Ok(())
@@ -660,7 +886,11 @@ fn half_matmul_without_gemm_ex() -> Result<()> {
 }
 
 /// Matmuls with the given GEMM backend; restores the previous backend afterwards.
-fn with_gemm_backend<R>(dev: &Device, backend: candle_core::rocm::GemmBackend, f: impl FnOnce() -> Result<R>) -> Result<R> {
+fn with_gemm_backend<R>(
+    dev: &Device,
+    backend: candle_core::rocm::GemmBackend,
+    f: impl FnOnce() -> Result<R>,
+) -> Result<R> {
     let r = dev.as_rocm_device()?;
     let prev = r.gemm_backend();
     r.set_gemm_backend(backend);
@@ -675,8 +905,14 @@ fn hip_gemm_kernel_matches_cpu() -> Result<()> {
     let dev = rocm();
     with_gemm_backend(&dev, GemmBackend::Hip, || {
         // Edge tiles (not multiples of the 64 x 64 x 16 tiling), vectors and batches.
-        let shapes: [(usize, usize, usize, usize); 6] =
-            [(1, 1, 1, 1), (3, 70, 65, 33), (2, 64, 64, 16), (1, 130, 3, 200), (2, 5, 129, 17), (1, 1, 70, 40)];
+        let shapes: [(usize, usize, usize, usize); 6] = [
+            (1, 1, 1, 1),
+            (3, 70, 65, 33),
+            (2, 64, 64, 16),
+            (1, 130, 3, 200),
+            (2, 5, 129, 17),
+            (1, 1, 70, 40),
+        ];
         for dtype in [DType::F32, DType::F64, DType::F16, DType::BF16] {
             for &(b, m, n, k) in shapes.iter() {
                 let a = randn(&[b, m, k], dtype)?;
@@ -686,15 +922,24 @@ fn hip_gemm_kernel_matches_cpu() -> Result<()> {
                 assert_close(&ag.matmul(&wg)?, &mm_ref(&a, &w)?, &what)?;
                 let wt = randn(&[b, n, k], dtype)?;
                 let wtg = wt.to_device(&dev)?;
-                assert_close(&ag.matmul(&wtg.transpose(1, 2)?)?, &mm_ref(&a, &wt.transpose(1, 2)?)?, &what)?;
+                assert_close(
+                    &ag.matmul(&wtg.transpose(1, 2)?)?,
+                    &mm_ref(&a, &wt.transpose(1, 2)?)?,
+                    &what,
+                )?;
                 let at = randn(&[b, k, m], dtype)?;
                 let atg = at.to_device(&dev)?;
-                assert_close(&atg.transpose(1, 2)?.matmul(&wg)?, &mm_ref(&at.transpose(1, 2)?, &w)?, &what)?;
+                assert_close(
+                    &atg.transpose(1, 2)?.matmul(&wg)?,
+                    &mm_ref(&at.transpose(1, 2)?, &w)?,
+                    &what,
+                )?;
             }
             let x = randn(&[4, 6, 5], dtype)?;
             let lin = randn(&[9, 5], dtype)?;
             assert_close(
-                &x.to_device(&dev)?.broadcast_matmul(&lin.to_device(&dev)?.t()?)?,
+                &x.to_device(&dev)?
+                    .broadcast_matmul(&lin.to_device(&dev)?.t()?)?,
                 &bmm_ref(&x, &lin.t()?)?,
                 "hip gemm linear broadcast",
             )?;
@@ -707,7 +952,10 @@ fn hip_gemm_kernel_matches_cpu() -> Result<()> {
         let deq = QTensor::quantize(&w, GgmlDType::Q8_0)?.dequantize(&Device::Cpu)?;
         let want = x.broadcast_matmul(&deq.t()?)?;
         let got = qmm.forward(&x.to_device(&dev)?)?;
-        let (got, want) = (got.to_device(&Device::Cpu)?.flatten_all()?, want.flatten_all()?);
+        let (got, want) = (
+            got.to_device(&Device::Cpu)?.flatten_all()?,
+            want.flatten_all()?,
+        );
         let diff = (got - want)?.abs()?.max(0)?.to_scalar::<f32>()?;
         assert!(diff < 1e-2, "hip gemm quantized matmul diff {diff}");
         Ok(())
@@ -738,7 +986,12 @@ fn runtime_info_reports_target() -> Result<()> {
     assert!(arch.starts_with("gfx"), "{arch}");
     assert_eq!(r.arch().map(|a| a.name.clone()), Some(arch.clone()));
     assert_eq!(candle_core::rocm::device_arch(0)?, arch);
-    assert_eq!(info.kernels_match, Some(true), "kernels built for [{}]", info.compiled_archs);
+    assert_eq!(
+        info.kernels_match,
+        Some(true),
+        "kernels built for [{}]",
+        info.compiled_archs
+    );
     let v = info.hip_version.expect("hip version");
     assert!(v.major >= 6, "{v}");
     assert_eq!(info.runtime_track, Some(v.track()));
@@ -754,7 +1007,12 @@ fn gemm_skinny_matches_rocblas_and_cpu() -> Result<()> {
     use candle_core::rocm::GemmBackend;
     let dev = rocm();
     for dtype in [DType::F32, DType::F64, DType::F16, DType::BF16] {
-        for &(b, m, n, k) in &[(1, 1, 73, 256), (1, 4, 65, 512), (2, 8, 37, 300), (1, 65, 3, 256)] {
+        for &(b, m, n, k) in &[
+            (1, 1, 73, 256),
+            (1, 4, 65, 512),
+            (2, 8, 37, 300),
+            (1, 65, 3, 256),
+        ] {
             let a = randn(&[b, m, k], dtype)?;
             let w = randn(&[b, k, n], dtype)?;
             let wt = randn(&[b, n, k], dtype)?;
@@ -788,9 +1046,8 @@ fn gemm_skinny_matches_rocblas_and_cpu() -> Result<()> {
                 let r_blas = with_gemm_backend(&dev, GemmBackend::RocBlas, || {
                     ag.matmul(&wtg.transpose(1, 2)?)
                 })?;
-                let r_hip = with_gemm_backend(&dev, GemmBackend::Hip, || {
-                    ag.matmul(&wtg.transpose(1, 2)?)
-                })?;
+                let r_hip =
+                    with_gemm_backend(&dev, GemmBackend::Hip, || ag.matmul(&wtg.transpose(1, 2)?))?;
                 assert_close(&r_blas, &r_hip, "skinny rocblas vs hip")?;
             }
         }

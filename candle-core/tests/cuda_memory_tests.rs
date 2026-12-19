@@ -105,7 +105,9 @@ fn drop_on_a_thread_without_context() -> Result<()> {
 
     std::thread::spawn(move || -> Result<()> {
         if current_context().is_some() {
-            return Err(Error::Msg("a fresh thread already has a CUDA context".into()));
+            return Err(Error::Msg(
+                "a fresh thread already has a CUDA context".into(),
+            ));
         }
         drop(t);
         Ok(())
@@ -155,7 +157,10 @@ fn synchronize_waits_for_work_queued_by_other_threads() -> Result<()> {
     .join()
     .unwrap()?;
     eprintln!("work of the other thread still pending before synchronize: {pending_before}");
-    assert!(complete_after, "synchronize on thread B did not wait for thread A's work");
+    assert!(
+        complete_after,
+        "synchronize on thread B did not wait for thread A's work"
+    );
 
     // Same with synchronize_all on yet another thread.
     let d = dev.clone();
@@ -174,7 +179,10 @@ fn synchronize_waits_for_work_queued_by_other_threads() -> Result<()> {
     })
     .join()
     .unwrap()?;
-    assert!(complete, "synchronize_all did not wait for the other thread's work");
+    assert!(
+        complete,
+        "synchronize_all did not wait for the other thread's work"
+    );
     assert_eq!(dev.take_deferred_error(), None);
     Ok(())
 }
@@ -210,7 +218,10 @@ fn trim_memory_pool_returns_idle_memory() -> Result<()> {
         total / MIB,
         effective / MIB
     );
-    assert!(idle_before >= bytes, "the pool should keep the freed 64 MiB");
+    assert!(
+        idle_before >= bytes,
+        "the pool should keep the freed 64 MiB"
+    );
     assert!(effective >= free_before);
     let reserved_before = cuda.pool_stats()?.unwrap().reserved;
 
@@ -250,7 +261,10 @@ fn mem_info_and_binding_on_a_fresh_thread() -> Result<()> {
     })
     .join()
     .unwrap()?;
-    assert!(total > 0 && free > 0 && free <= total, "free {free} total {total}");
+    assert!(
+        total > 0 && free > 0 && free <= total,
+        "free {free} total {total}"
+    );
     assert_eq!(err, None);
 
     let d = dev.clone();
@@ -312,7 +326,10 @@ fn pinned_upload_download_round_trip_and_ordering() -> Result<()> {
     assert!(down.is_complete());
     let got = bytes_f32(out.as_slice());
     let want: Vec<f32> = pattern.iter().map(|v| v * 2.).collect();
-    assert_eq!(got, want, "download not ordered after the compute that produced it");
+    assert_eq!(
+        got, want,
+        "download not ordered after the compute that produced it"
+    );
     drop(busy);
 
     // Partial ranges at byte offsets, and reuse of the staging buffer.
@@ -362,10 +379,16 @@ fn release_workspaces_after_quantized_matmul() -> Result<()> {
     dev.synchronize()?;
     let ws = cuda.workspace_bytes();
     let nsm = cuda.device_attribute(A::CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT)? as usize;
-    eprintln!("workspaces after the matmuls: {} KiB ({nsm} SMs)", ws / 1024);
+    eprintln!(
+        "workspaces after the matmuls: {} KiB ({nsm} SMs)",
+        ws / 1024
+    );
     // The stream-k fixup is sized from the SM count (it used to be a fixed 16 MiB).
     assert!(ws >= nsm * 128 * 128 * 4, "fixup workspace missing");
-    assert!(ws < nsm * 128 * 128 * 4 + 4 * MIB, "workspaces larger than needed: {ws}");
+    assert!(
+        ws < nsm * 128 * 128 * 4 + 4 * MIB,
+        "workspaces larger than needed: {ws}"
+    );
 
     let used_before = cuda.pool_stats()?.map(|s| s.used);
     dev.release_workspaces()?;
@@ -380,7 +403,10 @@ fn release_workspaces_after_quantized_matmul() -> Result<()> {
     let y_vec2 = qw.forward(&x_vec)?;
     let y_mat2 = qw.forward(&x_mat)?;
     let d_vec = (y_vec - &y_vec2)?.abs()?.max_all()?.to_scalar::<f32>()?;
-    let d_mat = (y_mat.clone() - &y_mat2)?.abs()?.max_all()?.to_scalar::<f32>()?;
+    let d_mat = (y_mat.clone() - &y_mat2)?
+        .abs()?
+        .max_all()?
+        .to_scalar::<f32>()?;
     assert_eq!(d_vec, 0.);
     assert_eq!(d_mat, 0.);
     assert!(cuda.workspace_bytes() > 0);
@@ -446,7 +472,9 @@ fn async_prefetch_slot_small_and_large_dma() -> Result<()> {
 
     // 2. Large payload (>= 4 MiB): pinned staging + CopyStream async DMA + event wait.
     let large_elems = large_bytes / 4;
-    let large_data: Vec<f32> = (0..large_elems).map(|i| ((i * 7 + 3) % 1024) as f32).collect();
+    let large_data: Vec<f32> = (0..large_elems)
+        .map(|i| ((i * 7 + 3) % 1024) as f32)
+        .collect();
     let dst_large = Tensor::zeros(large_elems, DType::F32, &dev)?;
     with_cuda_storage(&dst_large, |s| {
         slot.prefetch_bytes(&f32_bytes(&large_data), s, 0)
@@ -533,7 +561,8 @@ fn nvrtc_compile_all_kernels_smoke() -> Result<()> {
         ],
     )?;
 
-    let gdn_src = delta::gdn_cuda_source("gdn_scan_f16_d128_c16x2_w8_t8").expect("valid GDN kernel");
+    let gdn_src =
+        delta::gdn_cuda_source("gdn_scan_f16_d128_c16x2_w8_t8").expect("valid GDN kernel");
     compile_check(
         "gdn_scan_f16_d128_c16x2_w8_t8",
         &gdn_src,
@@ -665,8 +694,17 @@ fn subwarp_reduce_matches_cpu_cuda() -> Result<()> {
         for dt in [DType::F32, DType::F16, DType::BF16] {
             let c = cpu.to_dtype(dt)?;
             let g = c.to_device(&dev)?;
-            let want_mean = c.mean_keepdim(2)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
-            let got_mean = g.mean_keepdim(2)?.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+            let want_mean = c
+                .mean_keepdim(2)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
+            let got_mean = g
+                .mean_keepdim(2)?
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
             let tol = if dt == DType::F32 { 1e-5 } else { 2e-2 };
             for (i, (&a, &b)) in got_mean.iter().zip(&want_mean).enumerate() {
                 assert!(
@@ -674,11 +712,29 @@ fn subwarp_reduce_matches_cpu_cuda() -> Result<()> {
                     "mean_keepdim mismatch d={d} dt={dt:?} idx={i}: got={a} want={b}"
                 );
             }
-            let want_max = c.max_keepdim(2)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
-            let got_max = g.max_keepdim(2)?.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+            let want_max = c
+                .max_keepdim(2)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
+            let got_max = g
+                .max_keepdim(2)?
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
             assert_eq!(got_max, want_max, "max_keepdim mismatch d={d} dt={dt:?}");
-            let want_min = c.min_keepdim(2)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
-            let got_min = g.min_keepdim(2)?.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+            let want_min = c
+                .min_keepdim(2)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
+            let got_min = g
+                .min_keepdim(2)?
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
             assert_eq!(got_min, want_min, "min_keepdim mismatch d={d} dt={dt:?}");
         }
     }

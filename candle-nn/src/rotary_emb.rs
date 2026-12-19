@@ -620,9 +620,14 @@ impl candle::CustomOp3 for RotaryEmb {
         s3: &candle::VulkanStorage,
         l3: &Layout,
     ) -> Result<(candle::VulkanStorage, Shape)> {
-        if let Some(out) =
-            s1.rope(l1, s2, l2, s3, l3, candle::vulkan_backend::VulkanRopeKind::Halves)?
-        {
+        if let Some(out) = s1.rope(
+            l1,
+            s2,
+            l2,
+            s3,
+            l3,
+            candle::vulkan_backend::VulkanRopeKind::Halves,
+        )? {
             return Ok((out, l1.shape().clone()));
         }
         let (out, shape) = s1.with_cpu_view(|c1| {
@@ -933,9 +938,14 @@ impl candle::CustomOp3 for RotaryEmbThd {
         s3: &candle::VulkanStorage,
         l3: &Layout,
     ) -> Result<(candle::VulkanStorage, Shape)> {
-        if let Some(out) =
-            s1.rope(l1, s2, l2, s3, l3, candle::vulkan_backend::VulkanRopeKind::Thd)?
-        {
+        if let Some(out) = s1.rope(
+            l1,
+            s2,
+            l2,
+            s3,
+            l3,
+            candle::vulkan_backend::VulkanRopeKind::Thd,
+        )? {
             return Ok((out, l1.shape().clone()));
         }
         let (out, shape) = s1.with_cpu_view(|c1| {

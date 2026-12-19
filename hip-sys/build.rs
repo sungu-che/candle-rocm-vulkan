@@ -54,7 +54,10 @@ impl Install {
     }
 
     fn sort_key(&self) -> (Vec<u32>, Vec<u32>) {
-        (self.hip.map(|v| v.to_vec()).unwrap_or_default(), version_key(&self.root))
+        (
+            self.hip.map(|v| v.to_vec()).unwrap_or_default(),
+            version_key(&self.root),
+        )
     }
 }
 
@@ -88,7 +91,11 @@ fn version_key(p: &Path) -> Vec<u32> {
 }
 
 fn leading_u32(s: &str) -> Option<u32> {
-    let digits: String = s.trim().chars().take_while(|c| c.is_ascii_digit()).collect();
+    let digits: String = s
+        .trim()
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
     digits.parse().ok()
 }
 
@@ -104,7 +111,9 @@ fn hip_version(root: &Path) -> Option<[u32; 3]> {
         }
     }
     let mut v: [Option<u32>; 3] = [None; 3];
-    if let Ok(text) = std::fs::read_to_string(root.join("include").join("hip").join("hip_version.h")) {
+    if let Ok(text) =
+        std::fs::read_to_string(root.join("include").join("hip").join("hip_version.h"))
+    {
         for line in text.lines() {
             let mut it = line.split_whitespace();
             if it.next() != Some("#define") {
@@ -116,8 +125,13 @@ fn hip_version(root: &Path) -> Option<[u32; 3]> {
         }
     }
     if v[0].is_none() {
-        for file in [root.join("share").join("hip").join("version"), root.join("bin").join(".hipVersion")] {
-            let Ok(text) = std::fs::read_to_string(file) else { continue };
+        for file in [
+            root.join("share").join("hip").join("version"),
+            root.join("bin").join(".hipVersion"),
+        ] {
+            let Ok(text) = std::fs::read_to_string(file) else {
+                continue;
+            };
             for line in text.lines() {
                 if let Some((k, val)) = line.split_once('=') {
                     if let Some(i) = slot(k.trim()) {
@@ -202,7 +216,10 @@ fn candidate_roots(windows: bool) -> Vec<PathBuf> {
         for (dir, prefix) in [("/opt/rocm", "core-"), ("/opt", "rocm-")] {
             if let Ok(entries) = std::fs::read_dir(dir) {
                 for e in entries.flatten() {
-                    if e.file_name().to_str().is_some_and(|n| n.starts_with(prefix)) {
+                    if e.file_name()
+                        .to_str()
+                        .is_some_and(|n| n.starts_with(prefix))
+                    {
                         out.push(e.path());
                     }
                 }
@@ -227,9 +244,15 @@ fn candidate_roots(windows: bool) -> Vec<PathBuf> {
 
 fn parse_archs(text: &str) -> Vec<String> {
     let mut archs: Vec<String> = Vec::new();
-    for token in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == ':' || c == '+' || c == '-')) {
+    for token in
+        text.split(|c: char| !(c.is_ascii_alphanumeric() || c == ':' || c == '+' || c == '-'))
+    {
         let base = token.trim().split(':').next().unwrap_or("");
-        if base.starts_with("gfx") && base.len() > 3 && base != "gfx000" && !archs.iter().any(|a| a == base) {
+        if base.starts_with("gfx")
+            && base.len() > 3
+            && base != "gfx000"
+            && !archs.iter().any(|a| a == base)
+        {
             archs.push(base.to_string());
         }
     }
@@ -269,8 +292,19 @@ fn run_arch_tool(tool: &Path, bin: Option<&Path>) -> Vec<String> {
 
 /// gfx targets of the GPUs in this machine, asked from the tools of the installations.
 fn detect_gpu_archs(installs: &[Install], windows: bool) -> Vec<String> {
-    const TOOLS: [&str; 4] = ["amdgpu-arch", "offload-arch", "rocm_agent_enumerator", "hipInfo"];
-    let exe = |n: &str| if windows { format!("{n}.exe") } else { n.to_string() };
+    const TOOLS: [&str; 4] = [
+        "amdgpu-arch",
+        "offload-arch",
+        "rocm_agent_enumerator",
+        "hipInfo",
+    ];
+    let exe = |n: &str| {
+        if windows {
+            format!("{n}.exe")
+        } else {
+            n.to_string()
+        }
+    };
     for install in installs {
         let bin = install.root.join("bin");
         let dirs = [
@@ -331,7 +365,11 @@ fn select(windows: bool) -> Option<Selection> {
                 )),
                 _ => None,
             };
-            return Some(Selection { install, archs: listed, note });
+            return Some(Selection {
+                install,
+                archs: listed,
+                note,
+            });
         }
     }
 
@@ -393,7 +431,11 @@ fn select(windows: bool) -> Option<Selection> {
         },
     };
     let install = installs.swap_remove(index);
-    Some(Selection { install, archs, note })
+    Some(Selection {
+        install,
+        archs,
+        note,
+    })
 }
 
 fn main() {

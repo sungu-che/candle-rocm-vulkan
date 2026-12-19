@@ -334,13 +334,9 @@ impl Tensor {
                 if let (crate::Storage::Rocm(s), crate::Storage::Rocm(k)) =
                     (&*self.storage(), &*kernel.storage())
                 {
-                    if let Some(st) = s.depthwise_conv2d(
-                        self.layout(),
-                        k,
-                        kernel.layout(),
-                        &params,
-                        c_in,
-                    )? {
+                    if let Some(st) =
+                        s.depthwise_conv2d(self.layout(), k, kernel.layout(), &params, c_in)?
+                    {
                         let out_dims = vec![b_size, c_out, params.out_h(), params.out_w()];
                         return Ok(crate::tensor::from_storage(
                             crate::Storage::Rocm(st),

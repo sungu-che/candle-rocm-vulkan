@@ -124,7 +124,9 @@ pub fn vis_u8_resize_norm_patchify(
         #[cfg(feature = "rocm")]
         Device::Rocm(_) => {
             let (s, _) = img_c.storage_and_layout();
-            let Storage::Rocm(rs) = &*s else { unreachable!() };
+            let Storage::Rocm(rs) = &*s else {
+                unreachable!()
+            };
             let out = rs.vis_u8_resize_norm_patchify(
                 out_dtype, h_in, w_in, h_out, w_out, patch_size, bicubic, chw_in, mean, inv_std,
             )?;
@@ -138,7 +140,9 @@ pub fn vis_u8_resize_norm_patchify(
         #[cfg(feature = "cuda")]
         Device::Cuda(_) => {
             let (s, _) = img_c.storage_and_layout();
-            let Storage::Cuda(cs) = &*s else { unreachable!() };
+            let Storage::Cuda(cs) = &*s else {
+                unreachable!()
+            };
             let out = cs.vis_u8_resize_norm_patchify(
                 out_dtype, h_in, w_in, h_out, w_out, patch_size, bicubic, chw_in, mean, inv_std,
             )?;
@@ -150,7 +154,10 @@ pub fn vis_u8_resize_norm_patchify(
             ))
         }
         _ => {
-            let src = img_c.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<u8>()?;
+            let src = img_c
+                .to_device(&Device::Cpu)?
+                .flatten_all()?
+                .to_vec1::<u8>()?;
             let total = h_out * w_out;
             let mut dst = vec![0.0f32; total * 3];
             let sy = h_in as f32 / h_out as f32;
@@ -175,13 +182,21 @@ pub fn vis_u8_resize_norm_patchify(
                     let (mut a0, mut a1, mut a2, mut ws) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
                     for iy in y0..=y1 {
                         let dy = (iy as f32 - cy) * inv_fy;
-                        let wy = if bicubic { cubic_weight(dy) } else { linear_weight(dy) };
+                        let wy = if bicubic {
+                            cubic_weight(dy)
+                        } else {
+                            linear_weight(dy)
+                        };
                         if wy == 0.0 {
                             continue;
                         }
                         for ix in x0..=x1 {
                             let dx = (ix as f32 - cx) * inv_fx;
-                            let wx = if bicubic { cubic_weight(dx) } else { linear_weight(dx) };
+                            let wx = if bicubic {
+                                cubic_weight(dx)
+                            } else {
+                                linear_weight(dx)
+                            };
                             let w = wy * wx;
                             if w == 0.0 {
                                 continue;
@@ -216,7 +231,8 @@ pub fn vis_u8_resize_norm_patchify(
                         let pw = w_out / patch_size;
                         let p_idx = (oy / patch_size) * pw + (ox / patch_size);
                         let p_area = patch_size * patch_size;
-                        let base = p_idx * 3 * p_area + (oy % patch_size) * patch_size + (ox % patch_size);
+                        let base =
+                            p_idx * 3 * p_area + (oy % patch_size) * patch_size + (ox % patch_size);
                         dst[base] = v0;
                         dst[base + p_area] = v1;
                         dst[base + 2 * p_area] = v2;
@@ -290,7 +306,9 @@ pub fn fused_res_layernorm_ls(
                 let lg = ls_f32.as_ref().map(|t| t.storage_and_layout());
                 let wg = lnw_f32.as_ref().map(|t| t.storage_and_layout());
                 let bg = lnb_f32.as_ref().map(|t| t.storage_and_layout());
-                let Storage::Rocm(rr) = &*rs else { unreachable!() };
+                let Storage::Rocm(rr) = &*rs else {
+                    unreachable!()
+                };
                 let dr = dg.as_ref().map(|(s, _)| match &**s {
                     Storage::Rocm(x) => x,
                     _ => unreachable!(),
@@ -307,9 +325,8 @@ pub fn fused_res_layernorm_ls(
                     Storage::Rocm(x) => x,
                     _ => unreachable!(),
                 });
-                let (rout, nout) = rr.vis_res_layernorm_ls(
-                    dr, lr, wr, br, out_dtype, rows, d, eps, true,
-                )?;
+                let (rout, nout) =
+                    rr.vis_res_layernorm_ls(dr, lr, wr, br, out_dtype, rows, d, eps, true)?;
                 return Ok((
                     from_storage(
                         Storage::Rocm(rout.unwrap()),
@@ -327,7 +344,9 @@ pub fn fused_res_layernorm_ls(
                 let lg = ls_f32.as_ref().map(|t| t.storage_and_layout());
                 let wg = lnw_f32.as_ref().map(|t| t.storage_and_layout());
                 let bg = lnb_f32.as_ref().map(|t| t.storage_and_layout());
-                let Storage::Cuda(rc) = &*rs else { unreachable!() };
+                let Storage::Cuda(rc) = &*rs else {
+                    unreachable!()
+                };
                 let dc = dg.as_ref().map(|(s, _)| match &**s {
                     Storage::Cuda(x) => x,
                     _ => unreachable!(),
@@ -344,9 +363,8 @@ pub fn fused_res_layernorm_ls(
                     Storage::Cuda(x) => x,
                     _ => unreachable!(),
                 });
-                let (rout, nout) = rc.vis_res_layernorm_ls(
-                    dc, lc, wc, bc, out_dtype, rows, d, eps, true,
-                )?;
+                let (rout, nout) =
+                    rc.vis_res_layernorm_ls(dc, lc, wc, bc, out_dtype, rows, d, eps, true)?;
                 return Ok((
                     from_storage(
                         Storage::Cuda(rout.unwrap()),
@@ -458,7 +476,9 @@ pub fn fused_bias_gelu(x: &Tensor, bias: Option<&Tensor>, mode: GeluMode) -> Res
         Device::Rocm(_) => {
             let (xs, _) = x_c.storage_and_layout();
             let bg = b_c.as_ref().map(|t| t.storage_and_layout());
-            let Storage::Rocm(xr) = &*xs else { unreachable!() };
+            let Storage::Rocm(xr) = &*xs else {
+                unreachable!()
+            };
             let br = bg.as_ref().map(|(s, _)| match &**s {
                 Storage::Rocm(r) => r,
                 _ => unreachable!(),
@@ -475,7 +495,9 @@ pub fn fused_bias_gelu(x: &Tensor, bias: Option<&Tensor>, mode: GeluMode) -> Res
         Device::Cuda(_) => {
             let (xs, _) = x_c.storage_and_layout();
             let bg = b_c.as_ref().map(|t| t.storage_and_layout());
-            let Storage::Cuda(xc) = &*xs else { unreachable!() };
+            let Storage::Cuda(xc) = &*xs else {
+                unreachable!()
+            };
             let bc = bg.as_ref().map(|(s, _)| match &**s {
                 Storage::Cuda(c) => c,
                 _ => unreachable!(),
@@ -545,15 +567,16 @@ pub fn fused_vis_qkv_2d_rope(
     check_float(qkv.dtype(), "fused_vis_qkv_2d_rope")?;
     let (n_tokens, c3) = qkv.dims2()?;
     if c3 != 3 * num_heads * head_dim {
-        bail!(
-            "fused_vis_qkv_2d_rope: qkv dim {c3} != 3 * {num_heads} * {head_dim}"
-        )
+        bail!("fused_vis_qkv_2d_rope: qkv dim {c3} != 3 * {num_heads} * {head_dim}")
     }
     if rot_dim > head_dim || rot_dim % 4 != 0 {
         bail!("fused_vis_qkv_2d_rope: invalid rot_dim {rot_dim} for head_dim {head_dim}")
     }
     if patch_yx.dims() != [n_tokens, 2] {
-        bail!("fused_vis_qkv_2d_rope: patch_yx {:?} != [{n_tokens}, 2]", patch_yx.dims())
+        bail!(
+            "fused_vis_qkv_2d_rope: patch_yx {:?} != [{n_tokens}, 2]",
+            patch_yx.dims()
+        )
     }
     if inv_freq.elem_count() != rot_dim / 4 {
         bail!(
@@ -672,7 +695,10 @@ pub fn fused_vis_qkv_2d_rope(
                 Some(w) => Some(w.to_device(&Device::Cpu)?.to_vec1::<f32>()?),
                 None => None,
             };
-            let yx_v = yx_c.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<u32>()?;
+            let yx_v = yx_c
+                .to_device(&Device::Cpu)?
+                .flatten_all()?
+                .to_vec1::<u32>()?;
             let if_v = if_c.to_device(&Device::Cpu)?.to_vec1::<f32>()?;
 
             let hd_all = num_heads * head_dim;
@@ -803,7 +829,9 @@ pub fn fused_spatial_merge_norm(
             let (xs, _) = x_c.storage_and_layout();
             let sw = lnw.as_ref().map(|t| t.storage_and_layout());
             let sb = lnb.as_ref().map(|t| t.storage_and_layout());
-            let Storage::Rocm(xr) = &*xs else { unreachable!() };
+            let Storage::Rocm(xr) = &*xs else {
+                unreachable!()
+            };
             let wr = sw.as_ref().map(|(s, _)| match &**s {
                 Storage::Rocm(x) => x,
                 _ => unreachable!(),
@@ -825,7 +853,9 @@ pub fn fused_spatial_merge_norm(
             let (xs, _) = x_c.storage_and_layout();
             let sw = lnw.as_ref().map(|t| t.storage_and_layout());
             let sb = lnb.as_ref().map(|t| t.storage_and_layout());
-            let Storage::Cuda(xc) = &*xs else { unreachable!() };
+            let Storage::Cuda(xc) = &*xs else {
+                unreachable!()
+            };
             let wc = sw.as_ref().map(|(s, _)| match &**s {
                 Storage::Cuda(x) => x,
                 _ => unreachable!(),
@@ -891,7 +921,8 @@ pub fn fused_spatial_merge_norm(
                 match mode {
                     SpatialMergeMode::PreMergeNorm => {
                         for sub in 0..m2 {
-                            let in_tok = (oy * merge + sub / merge) * w_p + (ox * merge + sub % merge);
+                            let in_tok =
+                                (oy * merge + sub / merge) * w_p + (ox * merge + sub % merge);
                             let sl = &mut dst[sub * d..(sub + 1) * d];
                             sl.copy_from_slice(&xv[in_tok * d..(in_tok + 1) * d]);
                             apply_ln(sl, wv.as_deref(), bv.as_deref());
@@ -899,7 +930,8 @@ pub fn fused_spatial_merge_norm(
                     }
                     SpatialMergeMode::PostMergeNorm => {
                         for sub in 0..m2 {
-                            let in_tok = (oy * merge + sub / merge) * w_p + (ox * merge + sub % merge);
+                            let in_tok =
+                                (oy * merge + sub / merge) * w_p + (ox * merge + sub % merge);
                             dst[sub * d..(sub + 1) * d]
                                 .copy_from_slice(&xv[in_tok * d..(in_tok + 1) * d]);
                         }
@@ -908,7 +940,8 @@ pub fn fused_spatial_merge_norm(
                     SpatialMergeMode::AvgPoolNorm => {
                         let inv_m2 = 1.0 / m2 as f32;
                         for sub in 0..m2 {
-                            let in_tok = (oy * merge + sub / merge) * w_p + (ox * merge + sub % merge);
+                            let in_tok =
+                                (oy * merge + sub / merge) * w_p + (ox * merge + sub % merge);
                             for c in 0..d {
                                 dst[c] += xv[in_tok * d + c] * inv_m2;
                             }
@@ -994,8 +1027,7 @@ pub fn scatter_vision_into_embeds(
             for (v_idx, &dst_tok) in iv.iter().enumerate() {
                 let dst = dst_tok as usize;
                 if dst < l_total {
-                    ev[dst * d..(dst + 1) * d]
-                        .copy_from_slice(&vv[v_idx * d..(v_idx + 1) * d]);
+                    ev[dst * d..(dst + 1) * d].copy_from_slice(&vv[v_idx * d..(v_idx + 1) * d]);
                 }
             }
             Tensor::from_vec(ev, (l_total, d), &Device::Cpu)?
@@ -1167,9 +1199,7 @@ mod tests {
         let dev = Device::Cpu;
         // Mean = 1e4 with tiny variance (~1.0) destroys naive E[x^2] - E[x]^2 in FP32.
         let d = 64usize;
-        let base: Vec<f32> = (0..d)
-            .map(|i| 10_000.0 + ((i % 4) as f32 - 1.5))
-            .collect();
+        let base: Vec<f32> = (0..d).map(|i| 10_000.0 + ((i % 4) as f32 - 1.5)).collect();
         let x = Tensor::from_vec(base.clone(), (1, d), &dev)?;
         let (res, norm) = fused_res_layernorm_ls(&x, None, None, None, None, 1e-5, DType::F32)?;
         let nv = norm.flatten_all()?.to_vec1::<f32>()?;
@@ -1208,7 +1238,11 @@ mod tests {
         // 2. 3-mode bias + GELU
         let x = Tensor::from_vec(vec![-1.0f32, 0.0, 1.0, 2.0], (1, 4), &dev)?;
         let b = Tensor::from_vec(vec![0.1f32, -0.1, 0.2, 0.0], 4, &dev)?;
-        for mode in [GeluMode::ExactErf, GeluMode::PytorchTanh, GeluMode::QuickGelu] {
+        for mode in [
+            GeluMode::ExactErf,
+            GeluMode::PytorchTanh,
+            GeluMode::QuickGelu,
+        ] {
             let y = fused_bias_gelu(&x, Some(&b), mode)?;
             assert_eq!(y.dims(), &[1, 4]);
         }
@@ -1303,7 +1337,10 @@ mod tests {
             1e-5,
             DType::BF16,
         )?;
-        let diff_r = (&rc - &rg.to_device(&cpu)?)?.abs()?.max_all()?.to_scalar::<f32>()?;
+        let diff_r = (&rc - &rg.to_device(&cpu)?)?
+            .abs()?
+            .max_all()?
+            .to_scalar::<f32>()?;
         let diff_n = (&nc.to_dtype(DType::F32)? - &ng.to_device(&cpu)?.to_dtype(DType::F32)?)?
             .abs()?
             .max_all()?
@@ -1313,18 +1350,38 @@ mod tests {
 
         // 2. Resize + norm + patchify
         let img_u8 = Tensor::from_vec(
-            (0..8 * 8 * 3).map(|i| ((i * 29) % 256) as u8).collect::<Vec<_>>(),
+            (0..8 * 8 * 3)
+                .map(|i| ((i * 29) % 256) as u8)
+                .collect::<Vec<_>>(),
             (8, 8, 3),
             &cpu,
         )?;
         let pc = vis_u8_resize_norm_patchify(
-            &img_u8, 4, 4, 2, true, false, [0.5; 3], [0.5; 3], DType::F32,
+            &img_u8,
+            4,
+            4,
+            2,
+            true,
+            false,
+            [0.5; 3],
+            [0.5; 3],
+            DType::F32,
         )?;
         let pg = vis_u8_resize_norm_patchify(
             &img_u8.to_device(&dev)?,
-            4, 4, 2, true, false, [0.5; 3], [0.5; 3], DType::F32,
+            4,
+            4,
+            2,
+            true,
+            false,
+            [0.5; 3],
+            [0.5; 3],
+            DType::F32,
         )?;
-        let diff_p = (&pc - &pg.to_device(&cpu)?)?.abs()?.max_all()?.to_scalar::<f32>()?;
+        let diff_p = (&pc - &pg.to_device(&cpu)?)?
+            .abs()?
+            .max_all()?
+            .to_scalar::<f32>()?;
         assert!(diff_p < 1e-5, "vis_u8_resize ROCm diff {diff_p}");
 
         // 3. QKV + 2D RoPE + Spatial Merge + Scatter + Pos2D
@@ -1349,18 +1406,38 @@ mod tests {
             1e-6,
         )?;
         for (a, b, tag) in [(&qc, &qg, "q"), (&kc, &kg, "k"), (&vc, &vg, "v")] {
-            let dmax = (a - &b.to_device(&cpu)?)?.abs()?.max_all()?.to_scalar::<f32>()?;
+            let dmax = (a - &b.to_device(&cpu)?)?
+                .abs()?
+                .max_all()?
+                .to_scalar::<f32>()?;
             assert!(dmax < 1e-5, "vis_qkv_2d_rope {tag} diff {dmax}");
         }
 
         let feats = Tensor::randn(0f32, 1.0, (16, 8), &cpu)?;
         let mc = fused_spatial_merge_norm(
-            &feats, None, None, 4, 4, 2, SpatialMergeMode::PostMergeNorm, 1e-5,
+            &feats,
+            None,
+            None,
+            4,
+            4,
+            2,
+            SpatialMergeMode::PostMergeNorm,
+            1e-5,
         )?;
         let mg = fused_spatial_merge_norm(
-            &feats.to_device(&dev)?, None, None, 4, 4, 2, SpatialMergeMode::PostMergeNorm, 1e-5,
+            &feats.to_device(&dev)?,
+            None,
+            None,
+            4,
+            4,
+            2,
+            SpatialMergeMode::PostMergeNorm,
+            1e-5,
         )?;
-        let dm = (&mc - &mg.to_device(&cpu)?)?.abs()?.max_all()?.to_scalar::<f32>()?;
+        let dm = (&mc - &mg.to_device(&cpu)?)?
+            .abs()?
+            .max_all()?
+            .to_scalar::<f32>()?;
         assert!(dm < 1e-5, "vis_spatial_merge_norm diff {dm}");
         Ok(())
     }

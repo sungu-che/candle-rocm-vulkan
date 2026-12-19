@@ -461,7 +461,12 @@ fn check_fa(c: &FaCase) -> Vec<f32> {
 fn fa_gqa_packed_rows_bit_exact() {
     // (hq, hkv, G): the packed kernel gives the bits of the plain row kernel
     for (hq, hkv, g) in [(8usize, 2usize, 4u32), (8, 4, 2), (16, 2, 8), (16, 1, 8)] {
-        for (qd, kv8, kvh) in [(0u32, false, 0u32), (2, true, 0), (0, false, 2), (1, false, 0)] {
+        for (qd, kv8, kvh) in [
+            (0u32, false, 0u32),
+            (2, true, 0),
+            (0, false, 2),
+            (1, false, 0),
+        ] {
             for splits in [1u32, 3] {
                 for paged in [false, true] {
                     let mut c = FaCase::new(1, 2, 45, hq, hkv, 64, Kind::Row { splits });
@@ -477,7 +482,11 @@ fn fa_gqa_packed_rows_bit_exact() {
                     c.gqa = g;
                     let packed = check_fa(&c);
                     let bits = |x: &[f32]| x.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
-                    assert_eq!(bits(&plain), bits(&packed), "{hq}/{hkv} G {g} q {qd} paged {paged}");
+                    assert_eq!(
+                        bits(&plain),
+                        bits(&packed),
+                        "{hq}/{hkv} G {g} q {qd} paged {paged}"
+                    );
                 }
             }
         }
@@ -670,7 +679,12 @@ fn fa_combine_matches_previous_formula() {
         return;
     }
     let mut rng = SplitMix64::new(5);
-    for (rows, d, splits) in [(5usize, 64usize, 2u32), (9, 256, 7), (3, 160, 64), (130, 32, 3)] {
+    for (rows, d, splits) in [
+        (5usize, 64usize, 2u32),
+        (9, 256, 7),
+        (3, 160, 64),
+        (130, 32, 3),
+    ] {
         let po = randn(&mut rng, splits as usize * rows * d, 1.0);
         let mut pl = randn(&mut rng, splits as usize * rows, 3.0);
         // an empty split (all keys masked) and one row without any key
@@ -686,8 +700,16 @@ fn fa_combine_matches_previous_formula() {
         let out = run(&a);
         let bits = |n: &str| -> Vec<u32> { out.get_f32(n).iter().map(|x| x.to_bits()).collect() };
         let legacy = bits("legacy");
-        assert_eq!(bits("o"), legacy, "fa_combine rows {rows} d {d} splits {splits}");
-        assert_eq!(bits("t"), legacy, "tq_combine rows {rows} d {d} splits {splits}");
+        assert_eq!(
+            bits("o"),
+            legacy,
+            "fa_combine rows {rows} d {d} splits {splits}"
+        );
+        assert_eq!(
+            bits("t"),
+            legacy,
+            "tq_combine rows {rows} d {d} splits {splits}"
+        );
     }
 }
 
@@ -708,7 +730,11 @@ fn element_decoders_exhaustive() {
         assert_eq!(e_fast[c], e_ref[c], "e4m3 code {c:#04x}");
         let want = e4m3_to_f32(c as u8);
         if !want.is_nan() {
-            assert_eq!(e_ref[c], want.to_bits(), "e4m3 code {c:#04x} vs the Rust codec");
+            assert_eq!(
+                e_ref[c],
+                want.to_bits(),
+                "e4m3 code {c:#04x} vs the Rust codec"
+            );
         } else {
             assert!(f32::from_bits(e_ref[c]).is_nan(), "e4m3 code {c:#04x}");
         }
@@ -841,7 +867,15 @@ fn tq_attention_fp8_fast_and_paged() {
     let mut rng = SplitMix64::new(4321);
     let bits = |x: &[f32]| x.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
     for (fk, fv, b, lq, hq, hkv, d) in [
-        (QuantFormat::Fp8, QuantFormat::Fp8, 2usize, 1usize, 4usize, 2usize, 64usize),
+        (
+            QuantFormat::Fp8,
+            QuantFormat::Fp8,
+            2usize,
+            1usize,
+            4usize,
+            2usize,
+            64usize,
+        ),
         (QuantFormat::Fp8, QuantFormat::Fp8, 1, 3, 2, 1, 256),
         (
             QuantFormat::TurboMse { bits: 4 },
@@ -878,7 +912,11 @@ fn tq_attention_fp8_fast_and_paged() {
             let paged = run(false, Some(&pages));
             assert_close(&format!("paged {fk}"), &paged, &dense, 1e-6, 1e-5);
             if fk == QuantFormat::Fp8 && fv == QuantFormat::Fp8 {
-                assert_eq!(bits(&run(true, None)), bits(&dense), "fp8 fast, splits {splits}");
+                assert_eq!(
+                    bits(&run(true, None)),
+                    bits(&dense),
+                    "fp8 fast, splits {splits}"
+                );
                 assert_eq!(
                     bits(&run(true, Some(&pages))),
                     bits(&paged),
@@ -898,7 +936,10 @@ fn tq_attention_gqa_packed_bit_exact() {
     let bits = |x: &[f32]| x.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
     for (fk, fv) in [
         (QuantFormat::Fp8, QuantFormat::Fp8),
-        (QuantFormat::TurboProd { bits: 4 }, QuantFormat::TurboMse { bits: 4 }),
+        (
+            QuantFormat::TurboProd { bits: 4 },
+            QuantFormat::TurboMse { bits: 4 },
+        ),
         (QuantFormat::Nvfp4, QuantFormat::Mxfp4),
     ] {
         for (hq, hkv, g) in [(8usize, 2usize, 4u32), (8, 4, 2), (16, 2, 8)] {
@@ -925,7 +966,9 @@ fn tq_attention_gqa_packed_bit_exact() {
             for splits in [1u32, 3] {
                 for pg in [None, Some(&pages[..])] {
                     let run = |group: u32| {
-                        host_tq_attn(&ck, &cv, &kd, &vd, &qx, &tab, dims, rw, splits, fp8, pg, group)
+                        host_tq_attn(
+                            &ck, &cv, &kd, &vd, &qx, &tab, dims, rw, splits, fp8, pg, group,
+                        )
                     };
                     assert_eq!(
                         bits(&run(g)),
@@ -1367,7 +1410,8 @@ fn warp32_shfl_matches_shared_tree_bit_exact() {
         return;
     };
     let mut rng = SplitMix64::new(0x5A1F_0001);
-    let mut rvec = |n: usize| -> Vec<f32> { (0..n).map(|_| (rng.next_normal() * 0.4) as f32).collect() };
+    let mut rvec =
+        |n: usize| -> Vec<f32> { (0..n).map(|_| (rng.next_normal() * 0.4) as f32).collect() };
 
     // 1) fa_row + fa_rowg4 (exercises ax_block_max, ax_block_sum, ax_block_reduce_g with splits)
     let (b, lq, lk, hq, hkv, d) = (1usize, 1, 97, 8, 2, 64);
@@ -1378,12 +1422,32 @@ fn warp32_shfl_matches_shared_tree_bit_exact() {
         let mut a = Arrays::default();
         a.str("op", "fa")
             .u32("dtypes", &[0, 0])
-            .u32("dims", &[b as u32, lq as u32, lk as u32, hq as u32, hkv as u32, d as u32, (b * lq) as u32])
-            .u64("strides", &[
-                (lq * hq * d) as u64, (hq * d) as u64, d as u64,
-                (lk * hkv * d) as u64, (hkv * d) as u64, d as u64,
-                (lk * hkv * d) as u64, (hkv * d) as u64, d as u64,
-            ])
+            .u32(
+                "dims",
+                &[
+                    b as u32,
+                    lq as u32,
+                    lk as u32,
+                    hq as u32,
+                    hkv as u32,
+                    d as u32,
+                    (b * lq) as u32,
+                ],
+            )
+            .u64(
+                "strides",
+                &[
+                    (lq * hq * d) as u64,
+                    (hq * d) as u64,
+                    d as u64,
+                    (lk * hkv * d) as u64,
+                    (hkv * d) as u64,
+                    d as u64,
+                    (lk * hkv * d) as u64,
+                    (hkv * d) as u64,
+                    d as u64,
+                ],
+            )
             .f32("fparams", &[1.0 / (d as f32).sqrt(), 0.0, 1.0, 1.0])
             .i32("iparams", &[-1, 0])
             .u32("cfg", &[0, 64, 2, 3, 0, if g == 1 { 8 } else { 2 }, 0, g])
@@ -1412,15 +1476,28 @@ fn warp32_shfl_matches_shared_tree_bit_exact() {
         let tab = tq_tab(&codec);
         let mut a = Arrays::default();
         a.str("op", "tq_quant")
-            .u32("params", &[
-                rows as u32, td as u32, mode, cb, lay.code_words as u32,
-                lay.aux_words as u32, lay.row_words as u32, rows as u32, 0,
-            ])
+            .u32(
+                "params",
+                &[
+                    rows as u32,
+                    td as u32,
+                    mode,
+                    cb,
+                    lay.code_words as u32,
+                    lay.aux_words as u32,
+                    lay.row_words as u32,
+                    rows as u32,
+                    0,
+                ],
+            )
             .f32("x", &x)
             .f32("tab", &tab);
         let out_tree = run_with(bin_tree, &a).get_u32("out");
         let out_shfl = run_with(bin_shfl, &a).get_u32("out");
-        assert_eq!(out_tree, out_shfl, "tq_quant {fmt:?}: warp32 shfl must be bit-exact");
+        assert_eq!(
+            out_tree, out_shfl,
+            "tq_quant {fmt:?}: warp32 shfl must be bit-exact"
+        );
     }
 }
 
@@ -1433,7 +1510,8 @@ fn fa_paged_tile_kernel_matches_dense_bit_exact() {
         return;
     };
     let mut rng = SplitMix64::new(0xFA12_BEEF);
-    let mut rvec = |n: usize| -> Vec<f32> { (0..n).map(|_| (rng.next_normal() * 0.35) as f32).collect() };
+    let mut rvec =
+        |n: usize| -> Vec<f32> { (0..n).map(|_| (rng.next_normal() * 0.35) as f32).collect() };
     let (b, lq, hq, hkv, d) = (1usize, 19, 4, 2, 64);
     let page_caps = [48usize, 48, 48, 48];
     let page_rows = [48usize, 0, 40, 17]; // non-BC-multiple, empty page, partial last page
@@ -1472,12 +1550,32 @@ fn fa_paged_tile_kernel_matches_dense_bit_exact() {
         dense
             .str("op", "fa")
             .u32("dtypes", &[0, 0])
-            .u32("dims", &[b as u32, lq as u32, lk as u32, hq as u32, hkv as u32, d as u32, (b * lq) as u32])
-            .u64("strides", &[
-                (hq * lq * d) as u64, d as u64, (lq * d) as u64,
-                (hkv * lk * d) as u64, d as u64, (lk * d) as u64,
-                (hkv * lk * d) as u64, d as u64, (lk * d) as u64,
-            ])
+            .u32(
+                "dims",
+                &[
+                    b as u32,
+                    lq as u32,
+                    lk as u32,
+                    hq as u32,
+                    hkv as u32,
+                    d as u32,
+                    (b * lq) as u32,
+                ],
+            )
+            .u64(
+                "strides",
+                &[
+                    (hq * lq * d) as u64,
+                    d as u64,
+                    (lq * d) as u64,
+                    (hkv * lk * d) as u64,
+                    d as u64,
+                    (lk * d) as u64,
+                    (hkv * lk * d) as u64,
+                    d as u64,
+                    (lk * d) as u64,
+                ],
+            )
             .f32("fparams", &[1.0 / (d as f32).sqrt(), 0.0, 1.0, 1.0])
             .i32("iparams", &[wl, 0])
             .u32("cfg", &[1, 64, version, 1, 0, gx, 0])
@@ -1489,23 +1587,52 @@ fn fa_paged_tile_kernel_matches_dense_bit_exact() {
         paged
             .str("op", "fa")
             .u32("dtypes", &[0, 0])
-            .u32("dims", &[b as u32, lq as u32, lk as u32, hq as u32, hkv as u32, d as u32, (b * lq) as u32])
-            .u64("strides", &[
-                (hq * lq * d) as u64, d as u64, (lq * d) as u64,
-                0, d as u64, 0,
-                0, d as u64, 0,
-            ])
+            .u32(
+                "dims",
+                &[
+                    b as u32,
+                    lq as u32,
+                    lk as u32,
+                    hq as u32,
+                    hkv as u32,
+                    d as u32,
+                    (b * lq) as u32,
+                ],
+            )
+            .u64(
+                "strides",
+                &[
+                    (hq * lq * d) as u64,
+                    d as u64,
+                    (lq * d) as u64,
+                    0,
+                    d as u64,
+                    0,
+                    0,
+                    d as u64,
+                    0,
+                ],
+            )
             .f32("fparams", &[1.0 / (d as f32).sqrt(), 0.0, 1.0, 1.0])
             .i32("iparams", &[wl, 0])
             .u32("cfg", &[1, 64, version, 1, 0, gx, 0])
             .f32("q", &q)
             .f32("k", &k_pages)
             .f32("v", &v_pages)
-            .u32("pg_rows", &page_rows.iter().map(|&r| r as u32).collect::<Vec<_>>())
+            .u32(
+                "pg_rows",
+                &page_rows.iter().map(|&r| r as u32).collect::<Vec<_>>(),
+            )
             .u64("pg_off_k", &pg_off_k)
             .u64("pg_off_v", &pg_off_v)
-            .u32("pg_cap_k", &page_caps.iter().map(|&c| c as u32).collect::<Vec<_>>())
-            .u32("pg_cap_v", &page_caps.iter().map(|&c| c as u32).collect::<Vec<_>>());
+            .u32(
+                "pg_cap_k",
+                &page_caps.iter().map(|&c| c as u32).collect::<Vec<_>>(),
+            )
+            .u32(
+                "pg_cap_v",
+                &page_caps.iter().map(|&c| c as u32).collect::<Vec<_>>(),
+            );
 
         let o_dense = run_with(bin, &dense).get_f32("o");
         let o_paged = run_with(bin, &paged).get_f32("o");
@@ -1529,7 +1656,9 @@ fn tq_fwht_and_prod_fused_host_contracts() {
     };
     let mut rng = SplitMix64::new(0x7007_1234);
     let (rows, d) = (5usize, 64usize);
-    let x: Vec<f32> = (0..rows * d).map(|_| (rng.next_normal() * 0.5) as f32).collect();
+    let x: Vec<f32> = (0..rows * d)
+        .map(|_| (rng.next_normal() * 0.5) as f32)
+        .collect();
 
     // 1) FWHT forward & inverse vs dense Hadamard rotation_matrix
     let signs = hadamard_sign_bits(d, 42).unwrap();
@@ -1550,7 +1679,13 @@ fn tq_fwht_and_prod_fused_host_contracts() {
             y_dense[r * d + i] = s;
         }
     }
-    assert_close("tq_fwht forward vs rotation_matrix", &y_fwht, &y_dense, 1e-5, 1e-5);
+    assert_close(
+        "tq_fwht forward vs rotation_matrix",
+        &y_fwht,
+        &y_dense,
+        1e-5,
+        1e-5,
+    );
 
     let mut inv = Arrays::default();
     inv.str("op", "tq_fwht")
@@ -1574,10 +1709,18 @@ fn tq_fwht_and_prod_fused_host_contracts() {
     }
     let mut a = Arrays::default();
     a.str("op", "tq_quant_prod_fused")
-        .u32("params", &[
-            rows as u32, d as u32, 3, lay.code_words as u32, lay.aux_words as u32,
-            lay.row_words as u32, rows as u32,
-        ])
+        .u32(
+            "params",
+            &[
+                rows as u32,
+                d as u32,
+                3,
+                lay.code_words as u32,
+                lay.aux_words as u32,
+                lay.row_words as u32,
+                rows as u32,
+            ],
+        )
         .f32("x", &x)
         .f32("tab", &tab)
         .f32("st", &st);
@@ -1587,10 +1730,20 @@ fn tq_fwht_and_prod_fused_host_contracts() {
     let mut step1 = Arrays::default();
     step1
         .str("op", "tq_quant")
-        .u32("params", &[
-            rows as u32, d as u32, 1, 3, lay.code_words as u32, lay.aux_words as u32,
-            lay.row_words as u32, rows as u32, 0,
-        ])
+        .u32(
+            "params",
+            &[
+                rows as u32,
+                d as u32,
+                1,
+                3,
+                lay.code_words as u32,
+                lay.aux_words as u32,
+                lay.row_words as u32,
+                rows as u32,
+                0,
+            ],
+        )
         .f32("x", &x)
         .f32("tab", &tab);
     let q1 = run_with(bin, &step1);
@@ -1609,12 +1762,24 @@ fn tq_fwht_and_prod_fused_host_contracts() {
     let mut step2 = Arrays::default();
     step2
         .str("op", "tq_signs")
-        .u32("params", &[rows as u32, d as u32, lay.code_words as u32, lay.row_words as u32, rows as u32])
+        .u32(
+            "params",
+            &[
+                rows as u32,
+                d as u32,
+                lay.code_words as u32,
+                lay.row_words as u32,
+                rows as u32,
+            ],
+        )
         .u32("data", &out1)
         .f32("proj", &proj)
         .f32("resid", &resid);
     let two_step = run_with(bin, &step2).get_u32("out");
-    assert_eq!(fused, two_step, "tq_quant_prod_fused must match same-order 2-step bit-for-bit");
+    assert_eq!(
+        fused, two_step,
+        "tq_quant_prod_fused must match same-order 2-step bit-for-bit"
+    );
 }
 
 fn build_tile_bounds(lts: &[i32], lte: &[i32], uts: &[i32], ute: &[i32], bc: usize) -> Vec<i32> {
@@ -1651,7 +1816,8 @@ fn flashmask3_tile_skip_log_mass_and_lse_backward_host_contracts() {
         return;
     };
     let mut rng = SplitMix64::new(0xF43B_2026);
-    let mut rvec = |n: usize| -> Vec<f32> { (0..n).map(|_| (rng.next_normal() * 0.25) as f32).collect() };
+    let mut rvec =
+        |n: usize| -> Vec<f32> { (0..n).map(|_| (rng.next_normal() * 0.25) as f32).collect() };
 
     let (b, lq, lk, hq, hkv, d) = (1usize, 36usize, 48usize, 4usize, 2usize, 128usize);
     let scale = 1.0f32 / (d as f32).sqrt();
@@ -1737,12 +1903,24 @@ fn flashmask3_tile_skip_log_mass_and_lse_backward_host_contracts() {
         .map(|(&a, &b)| ((a - b) as f64).powi(2))
         .sum::<f64>()
         .sqrt()
-        / ref_o.iter().map(|&a| (a as f64).powi(2)).sum::<f64>().sqrt();
-    assert!(drift_l2 > 0.01, "expected measurable drift without kv_log_mass, got {drift_l2}");
+        / ref_o
+            .iter()
+            .map(|&a| (a as f64).powi(2))
+            .sum::<f64>()
+            .sqrt();
+    assert!(
+        drift_l2 > 0.01,
+        "expected measurable drift without kv_log_mass, got {drift_l2}"
+    );
 
     let mut req = Arrays::default();
     req.str("op", "fa_fm_bwd")
-        .u32("dims", &[b as u32, lq as u32, lk as u32, hq as u32, hkv as u32, d as u32])
+        .u32(
+            "dims",
+            &[
+                b as u32, lq as u32, lk as u32, hq as u32, hkv as u32, d as u32,
+            ],
+        )
         .f32("fparams", &[scale, 0.0])
         .f32("q", &q)
         .f32("k", &k)

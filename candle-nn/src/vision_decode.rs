@@ -45,7 +45,9 @@ impl VisMicroPageIndex {
         let k3 = match k.dims() {
             [h, l, d] => k.reshape((*h, *l, *d))?,
             [1, h, l, d] => k.reshape((*h, *l, *d))?,
-            dims => bail!("VisMicroPageIndex::build: expected [H, L, D] or [1, H, L, D], got {dims:?}"),
+            dims => {
+                bail!("VisMicroPageIndex::build: expected [H, L, D] or [1, H, L, D], got {dims:?}")
+            }
         };
         let (hkv, l_vis, d) = k3.dims3()?;
         let num_pages = l_vis.div_ceil(page_size);
@@ -517,9 +519,16 @@ mod tests {
                 .unwrap()
                 .0;
             let (s0, e0) = idx.page_token_range(best_page);
-            let m_anchor = logits[s0..e0].iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let m_anchor = logits[s0..e0]
+                .iter()
+                .copied()
+                .fold(f32::NEG_INFINITY, f32::max);
             let active = idx.active_pages(h, q, scale, Some(m_anchor), DEFAULT_LOSSLESS_TAU);
-            assert_eq!(active, vec![0], "background pages should be pruned losslessly");
+            assert_eq!(
+                active,
+                vec![0],
+                "background pages should be pruned losslessly"
+            );
 
             // Sparse attention over active pages only.
             let mut sp_denom = 0.0f32;

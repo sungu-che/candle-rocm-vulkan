@@ -213,7 +213,10 @@ impl<const N: usize> StridedInfo<N> {
 }
 
 /// Removes size-1 dimensions and merges adjacent dimensions that are contiguous for every operand.
-pub fn coalesce<const N: usize>(dims: &[usize], strides: &[&[usize]; N]) -> (Vec<usize>, Vec<Vec<usize>>) {
+pub fn coalesce<const N: usize>(
+    dims: &[usize],
+    strides: &[&[usize]; N],
+) -> (Vec<usize>, Vec<Vec<usize>>) {
     let mut out_dims: Vec<usize> = Vec::with_capacity(dims.len());
     let mut out_strides: Vec<Vec<usize>> = vec![Vec::with_capacity(dims.len()); N];
     for d in 0..dims.len() {

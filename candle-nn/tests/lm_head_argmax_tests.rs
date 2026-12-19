@@ -135,13 +135,17 @@ struct HostArrays(std::collections::BTreeMap<String, (u8, Vec<u8>)>);
 
 impl HostArrays {
     fn f32(&mut self, name: &str, v: &[f32]) -> &mut Self {
-        self.0
-            .insert(name.into(), (0, v.iter().flat_map(|x| x.to_le_bytes()).collect()));
+        self.0.insert(
+            name.into(),
+            (0, v.iter().flat_map(|x| x.to_le_bytes()).collect()),
+        );
         self
     }
     fn u32(&mut self, name: &str, v: &[u32]) -> &mut Self {
-        self.0
-            .insert(name.into(), (1, v.iter().flat_map(|x| x.to_le_bytes()).collect()));
+        self.0.insert(
+            name.into(),
+            (1, v.iter().flat_map(|x| x.to_le_bytes()).collect()),
+        );
         self
     }
     fn str(&mut self, name: &str, s: &str) -> &mut Self {
@@ -308,7 +312,10 @@ fn host_emulated_lm_head_kernels() {
         let mut inp = HostArrays::default();
         inp.str("op", "logits")
             .u32("dtype", &[0, 2]) // f32 logits, bf16 hidden
-            .u32("dims", &[m as u32, v_sub as u32, k_h as u32, 1, v_sub as u32])
+            .u32(
+                "dims",
+                &[m as u32, v_sub as u32, k_h as u32, 1, v_sub as u32],
+            )
             .f32("fparams", &[w_bound, b_max])
             .f32("sub_logits", &logits)
             .f32("hidden", &hidden)
@@ -388,7 +395,10 @@ fn verify_guarded_lm_head(dev: &Device, dt: DType) -> Result<()> {
     // 1) Unpruned Mode A (full vocab, cs_guard = None): 100% greedy match
     let full_out = fused_linear_argmax_cs(&hidden, &w_full, Some(&b_full), None, None)?;
     let got_full = full_out.ids.to_vec1::<u32>()?;
-    assert_eq!(got_full, expected_ids, "Mode A full-vocab argmax mismatch (dt={dt:?})");
+    assert_eq!(
+        got_full, expected_ids,
+        "Mode A full-vocab argmax mismatch (dt={dt:?})"
+    );
 
     // 2) GuardedLmHead (CORE + CS Guard + REST rescue): 100% greedy match & 0 false negatives!
     let head = GuardedLmHead::from_full_weight(&w_full, Some(&b_full), &core_ids, 1e-3)?;
@@ -402,8 +412,14 @@ fn verify_guarded_lm_head(dev: &Device, dt: DType) -> Result<()> {
     for r in (m / 2)..m {
         assert_eq!(guarded_ids[r], rest_winner as u32);
     }
-    assert!(rescued_cnt >= m / 2, "all adversarial REST rows must trigger rescue");
-    assert!(rescued_cnt < m, "high-margin CORE rows should bypass REST rescue");
+    assert!(
+        rescued_cnt >= m / 2,
+        "all adversarial REST rows must trigger rescue"
+    );
+    assert!(
+        rescued_cnt < m,
+        "high-margin CORE rows should bypass REST rescue"
+    );
 
     // 3) Mode B: 1-Stage logits_argmax_cs over precomputed sub_logits
     let sub_logits = hidden
@@ -418,11 +434,15 @@ fn verify_guarded_lm_head(dev: &Device, dt: DType) -> Result<()> {
     )?;
     let masks_b = mode_b.rescue_mask.unwrap().to_vec1::<u8>()?;
     for r in (m / 2)..m {
-        assert_eq!(masks_b[r], 1, "Mode B false negative on adversarial REST row {r}");
+        assert_eq!(
+            masks_b[r], 1,
+            "Mode B false negative on adversarial REST row {r}"
+        );
     }
 
     // 4) CsGuardParams direct check: b_rest_max & safety margin >= 1e-3
-    let guard = CsGuardParams::from_rest_weight(head.w_rest.as_ref().unwrap(), head.b_rest.as_ref(), 0.0)?;
+    let guard =
+        CsGuardParams::from_rest_weight(head.w_rest.as_ref().unwrap(), head.b_rest.as_ref(), 0.0)?;
     assert!(guard.w_rest_bound > 0.0);
     Ok(())
 }
@@ -454,7 +474,11 @@ fn lm_head_argmax_gpu_lossless() -> Result<()> {
     let w_t = Tensor::from_vec(w_tie, (v_tie, k_tie), &dev)?;
     let h_t = Tensor::ones((2, k_tie), DType::F32, &dev)?;
     let tie_out = fused_linear_argmax_cs(&h_t, &w_t, None, None, None)?;
-    assert_eq!(tie_out.ids.to_vec1::<u32>()?, vec![17u32, 17u32], "exact tie must pick smallest index");
+    assert_eq!(
+        tie_out.ids.to_vec1::<u32>()?,
+        vec![17u32, 17u32],
+        "exact tie must pick smallest index"
+    );
 
     // Tail winner at the very last column (V - 1 = 15002)
     let mut w_tail = vec![0.0f32; v_tie * k_tie];
@@ -521,7 +545,10 @@ fn lm_head_argmax_gpu_lossless() -> Result<()> {
             want_q,
             "GuardedQuantLmHead {wt:?} adversarial REST spike mismatch"
         );
-        assert!(rescued_q >= 2, "GuardedQuantLmHead {wt:?} must rescue adversarial REST rows");
+        assert!(
+            rescued_q >= 2,
+            "GuardedQuantLmHead {wt:?} must rescue adversarial REST rows"
+        );
     }
 
     dev.synchronize()?;

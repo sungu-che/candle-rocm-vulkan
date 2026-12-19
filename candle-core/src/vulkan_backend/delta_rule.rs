@@ -273,7 +273,11 @@ void main() {{
     )
 }
 
-fn pack_f32_to_dtype(dev: &VulkanDevice, src: &VulkanStorage, dtype: DType) -> Result<VulkanStorage> {
+fn pack_f32_to_dtype(
+    dev: &VulkanDevice,
+    src: &VulkanStorage,
+    dtype: DType,
+) -> Result<VulkanStorage> {
     if dtype == DType::F32 {
         return Ok(src.clone_shallow_or_copy()?);
     }
@@ -342,7 +346,9 @@ impl VulkanStorage {
         let s_out = dev.alloc_buffer(st_elems, DType::F32)?;
 
         // Stage 1: conv1d + SiLU + conv_state update
-        let k_conv = kernel(dev, &format!("gdn_conv_{tag}"), 7, 0, || gdn_conv_src(dtype))?;
+        let k_conv = kernel(dev, &format!("gdn_conv_{tag}"), 7, 0, || {
+            gdn_conv_src(dtype)
+        })?;
         let prm1 = dev.upload_u32_slice(&[
             args.b as u32,
             args.t as u32,
@@ -375,13 +381,9 @@ impl VulkanStorage {
             dtype
         };
         let ab_tag = dtype_tag(ab_dtype)?;
-        let k_scan = kernel(
-            dev,
-            &format!("gdn_scan_d{cap}_{ab_tag}"),
-            9,
-            0,
-            || gdn_scan_src(cap, ab_dtype),
-        )?;
+        let k_scan = kernel(dev, &format!("gdn_scan_d{cap}_{ab_tag}"), 9, 0, || {
+            gdn_scan_src(cap, ab_dtype)
+        })?;
         let prm2 = dev.upload_u32_slice(&[
             args.b as u32,
             args.t as u32,
@@ -449,8 +451,12 @@ pub(crate) fn self_check_for(
     ab_dtype: DType,
 ) -> bool {
     if shaders::exec_mode() == shaders::ExecMode::Host
-        || !dev.ctx().native_ok.load(std::sync::atomic::Ordering::Relaxed)
-        || (dev.ctx().device_type == ash::vk::PhysicalDeviceType::CPU && !shaders::test_force_fused())
+        || !dev
+            .ctx()
+            .native_ok
+            .load(std::sync::atomic::Ordering::Relaxed)
+        || (dev.ctx().device_type == ash::vk::PhysicalDeviceType::CPU
+            && !shaders::test_force_fused())
     {
         return false;
     }
@@ -490,9 +496,12 @@ fn run_self_check(dev: &VulkanDevice, dk: usize, x_dtype: DType, ab_dtype: DType
     // `gdn_scan` always receives F32 `conv_weight` / `conv_bias` (matching `gpu_gated_delta_rule`).
     let cw_cpu = Tensor::from_vec(mk(c * k), (c, k), &Device::Cpu)?;
     let cb_cpu = Tensor::from_vec(mk(c), c, &Device::Cpu)?;
-    let cs_cpu = Tensor::from_vec(mk(bsz * c * (k - 1)), (bsz, c, k - 1), &Device::Cpu)?.to_dtype(x_dtype)?;
-    let a_cpu = Tensor::from_vec(mk(bsz * t * hv), (bsz, t, hv), &Device::Cpu)?.to_dtype(ab_dtype)?;
-    let b_cpu = Tensor::from_vec(mk(bsz * t * hv), (bsz, t, hv), &Device::Cpu)?.to_dtype(ab_dtype)?;
+    let cs_cpu = Tensor::from_vec(mk(bsz * c * (k - 1)), (bsz, c, k - 1), &Device::Cpu)?
+        .to_dtype(x_dtype)?;
+    let a_cpu =
+        Tensor::from_vec(mk(bsz * t * hv), (bsz, t, hv), &Device::Cpu)?.to_dtype(ab_dtype)?;
+    let b_cpu =
+        Tensor::from_vec(mk(bsz * t * hv), (bsz, t, hv), &Device::Cpu)?.to_dtype(ab_dtype)?;
     let na_cpu = Tensor::from_vec(vec![-0.4f32; hv], hv, &Device::Cpu)?;
     let dtb_cpu = Tensor::from_vec(vec![0.1f32; hv], hv, &Device::Cpu)?;
     let st_cpu = Tensor::from_vec(

@@ -44,7 +44,8 @@ impl RocmStorage {
         let dev = &self.device;
         let out = dev.alloc((b * w * d).max(1) * 4)?;
         if b > 0 && w > 0 {
-            let func = dev.get_func(Module::NlpNmsOps, &format!("nlp_bidir_dwconv1d_norm_{sfx}"))?;
+            let func =
+                dev.get_func(Module::NlpNmsOps, &format!("nlp_bidir_dwconv1d_norm_{sfx}"))?;
             let mut la = LaunchArgs::new();
             la.ptr(self.ptr_at(x_off))
                 .ptr(word_lens.map(|(s, o)| s.ptr_at(o)).unwrap_or(null()))
@@ -85,7 +86,10 @@ impl RocmStorage {
         d: usize,
     ) -> Result<Self> {
         if vocab_q8.dtype() != GgmlDType::Q8_0 {
-            bail!("nlp_nms q8_sif_segpool: expected Q8_0 vocab, got {:?}", vocab_q8.dtype());
+            bail!(
+                "nlp_nms q8_sif_segpool: expected Q8_0 vocab, got {:?}",
+                vocab_q8.dtype()
+            );
         }
         if d == 0 || !d.is_multiple_of(32) || d > NLP_MAX_D {
             bail!("nlp_nms q8_sif_segpool: d={d} must be a multiple of 32 in 32..={NLP_MAX_D}");
@@ -144,7 +148,8 @@ impl RocmStorage {
         let dev = &self.device;
         let out = dev.alloc((b * w * d).max(1) * 4)?;
         if b > 0 && w > 0 {
-            let func = dev.get_func(Module::NlpNmsOps, &format!("nlp_hidden_segpool_gate_{sfx}"))?;
+            let func =
+                dev.get_func(Module::NlpNmsOps, &format!("nlp_hidden_segpool_gate_{sfx}"))?;
             let mut la = LaunchArgs::new();
             la.ptr(self.ptr_at(h_off))
                 .ptr(word_ptr.0.ptr_at(word_ptr.1))

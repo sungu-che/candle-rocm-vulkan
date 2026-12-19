@@ -185,8 +185,14 @@ fn test_unary_sin_cos_f32() {
     let sin_result = out_sin.to_vec().unwrap();
     let cos_result = out_cos.to_vec().unwrap();
     for (i, &x) in data.iter().enumerate() {
-        assert!((sin_result[i] - x.sin()).abs() < 1e-4, "sin mismatch at {i}");
-        assert!((cos_result[i] - x.cos()).abs() < 1e-4, "cos mismatch at {i}");
+        assert!(
+            (sin_result[i] - x.sin()).abs() < 1e-4,
+            "sin mismatch at {i}"
+        );
+        assert!(
+            (cos_result[i] - x.cos()).abs() < 1e-4,
+            "cos mismatch at {i}"
+        );
     }
 }
 
@@ -233,7 +239,10 @@ fn test_unary_relu_sqr_sqrt_f32() {
     let result = out.to_vec().unwrap();
     let expected: Vec<f32> = data.iter().map(|x| x * x).collect();
     for (i, (&got, &exp)) in result.iter().zip(expected.iter()).enumerate() {
-        assert!((got - exp).abs() < 1e-5, "sqr mismatch at {i}: {got} vs {exp}");
+        assert!(
+            (got - exp).abs() < 1e-5,
+            "sqr mismatch at {i}: {got} vs {exp}"
+        );
     }
 
     // sqrt (only positive values)
@@ -253,7 +262,10 @@ fn test_unary_relu_sqr_sqrt_f32() {
     let result = out.to_vec().unwrap();
     let expected: Vec<f32> = pos_data.iter().map(|x| x.sqrt()).collect();
     for (i, (&got, &exp)) in result.iter().zip(expected.iter()).enumerate() {
-        assert!((got - exp).abs() < 1e-5, "sqrt mismatch at {i}: {got} vs {exp}");
+        assert!(
+            (got - exp).abs() < 1e-5,
+            "sqrt mismatch at {i}: {got} vs {exp}"
+        );
     }
 }
 
@@ -290,7 +302,8 @@ fn test_unary_tanh_neg_recip_f32() {
             let exp = expected_fn(x);
             assert!(
                 (result[i] - exp).abs() < 1e-4,
-                "{op} mismatch at {i}: got {} expected {exp}", result[i]
+                "{op} mismatch at {i}: got {} expected {exp}",
+                result[i]
             );
         }
     }
@@ -381,8 +394,14 @@ fn test_binary_ops_f32() {
         ("bsub_f32", a.iter().zip(&b).map(|(x, y)| x - y).collect()),
         ("bmul_f32", a.iter().zip(&b).map(|(x, y)| x * y).collect()),
         ("bdiv_f32", a.iter().zip(&b).map(|(x, y)| x / y).collect()),
-        ("bmax_f32", a.iter().zip(&b).map(|(x, y)| x.max(*y)).collect()),
-        ("bmin_f32", a.iter().zip(&b).map(|(x, y)| x.min(*y)).collect()),
+        (
+            "bmax_f32",
+            a.iter().zip(&b).map(|(x, y)| x.max(*y)).collect(),
+        ),
+        (
+            "bmin_f32",
+            a.iter().zip(&b).map(|(x, y)| x.min(*y)).collect(),
+        ),
     ];
 
     for (op, expected) in &ops {
@@ -489,7 +508,8 @@ fn test_reduce_sum_f32() {
             (256, 1, 1),
             256 * 4, // shared memory: 256 floats
             &mut params,
-        ).unwrap();
+        )
+        .unwrap();
     }
 
     let result = out.to_vec().unwrap();
@@ -509,11 +529,7 @@ fn test_reduce_max_argmax_f32() {
     let mut module = compile_and_load("reduce");
 
     // 3x4 matrix, find max along last dim
-    let data: Vec<f32> = vec![
-        1.0, 5.0, 3.0, 2.0,
-        9.0, 0.0, 4.0, 7.0,
-        6.0, 8.0, 2.0, 1.0,
-    ];
+    let data: Vec<f32> = vec![1.0, 5.0, 3.0, 2.0, 9.0, 0.0, 4.0, 7.0, 6.0, 8.0, 2.0, 1.0];
     let inp = DeviceBuffer::from_slice(&data).unwrap();
 
     let out_numel: usize = 3;
@@ -541,7 +557,8 @@ fn test_reduce_max_argmax_f32() {
             (256, 1, 1),
             256 * 4,
             &mut params,
-        ).unwrap();
+        )
+        .unwrap();
     }
     let max_result = out_max.to_vec().unwrap();
     assert_eq!(max_result, vec![5.0, 9.0, 8.0]);
@@ -564,7 +581,8 @@ fn test_reduce_max_argmax_f32() {
             (256, 1, 1),
             256 * 8, // shared memory: 256 * (float + uint32)
             &mut params,
-        ).unwrap();
+        )
+        .unwrap();
     }
     let argmax_result = out_argmax.to_vec().unwrap();
     assert_eq!(argmax_result, vec![1, 0, 1]);
@@ -744,11 +762,7 @@ fn test_gather_f32() {
     // Row 0: pick col 1 → 1.0
     // Row 1: pick col 3 → 7.0
     // Row 2: pick col 0 → 8.0
-    let src: Vec<f32> = vec![
-        0.0, 1.0, 2.0, 3.0,
-        4.0, 5.0, 6.0, 7.0,
-        8.0, 9.0, 10.0, 11.0,
-    ];
+    let src: Vec<f32> = vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0];
     let ids: Vec<u32> = vec![1, 3, 0];
     let inp = DeviceBuffer::from_slice(&src).unwrap();
     let ids_buf = DeviceBuffer::from_slice(&ids).unwrap();
@@ -799,11 +813,7 @@ fn test_index_select_f32() {
 
     // Source: 5x3 matrix, select rows [0, 2, 4]
     let src: Vec<f32> = vec![
-        0.0, 1.0, 2.0,
-        3.0, 4.0, 5.0,
-        6.0, 7.0, 8.0,
-        9.0, 10.0, 11.0,
-        12.0, 13.0, 14.0,
+        0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0,
     ];
     let ids: Vec<u32> = vec![0, 2, 4];
     let inp = DeviceBuffer::from_slice(&src).unwrap();
@@ -868,7 +878,8 @@ fn test_softmax_f32() {
             (256, 1, 1),
             256 * 4, // shared memory for reduction
             &mut params,
-        ).unwrap();
+        )
+        .unwrap();
     }
 
     let result = out.to_vec().unwrap();
@@ -880,7 +891,10 @@ fn test_softmax_f32() {
 
     // Row 1: softmax([1,1,1,1]) — all should be 0.25
     for &v in &result[4..8] {
-        assert!((v - 0.25).abs() < 1e-4, "uniform softmax expected 0.25, got {v}");
+        assert!(
+            (v - 0.25).abs() < 1e-4,
+            "uniform softmax expected 0.25, got {v}"
+        );
     }
 }
 
@@ -904,13 +918,7 @@ fn test_log_softmax_f32() {
             &nrows as *const _ as *mut c_void,
             &ncols as *const _ as *mut c_void,
         ];
-        HipModule::launch(
-            func,
-            (1, 1, 1),
-            (256, 1, 1),
-            256 * 4,
-            &mut params,
-        ).unwrap();
+        HipModule::launch(func, (1, 1, 1), (256, 1, 1), 256 * 4, &mut params).unwrap();
     }
 
     let result = out.to_vec().unwrap();
@@ -922,7 +930,8 @@ fn test_log_softmax_f32() {
         let expected = x - log_sum_exp;
         assert!(
             (result[i] - expected).abs() < 1e-4,
-            "log_softmax mismatch at {i}: got {} expected {expected}", result[i]
+            "log_softmax mismatch at {i}: got {} expected {expected}",
+            result[i]
         );
     }
 

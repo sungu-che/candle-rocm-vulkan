@@ -132,7 +132,11 @@ fn find_cxx() -> Option<String> {
         if std::path::Path::new(&cand).is_file() {
             return Some(cand);
         }
-        if std::process::Command::new(&cand).arg("--version").output().is_ok() {
+        if std::process::Command::new(&cand)
+            .arg("--version")
+            .output()
+            .is_ok()
+        {
             return Some(cand);
         }
     }
@@ -196,13 +200,17 @@ struct HostArrays(std::collections::BTreeMap<String, (u8, Vec<u8>)>);
 
 impl HostArrays {
     fn f32(&mut self, name: &str, v: &[f32]) -> &mut Self {
-        self.0
-            .insert(name.into(), (0, v.iter().flat_map(|x| x.to_le_bytes()).collect()));
+        self.0.insert(
+            name.into(),
+            (0, v.iter().flat_map(|x| x.to_le_bytes()).collect()),
+        );
         self
     }
     fn u32(&mut self, name: &str, v: &[u32]) -> &mut Self {
-        self.0
-            .insert(name.into(), (1, v.iter().flat_map(|x| x.to_le_bytes()).collect()));
+        self.0.insert(
+            name.into(),
+            (1, v.iter().flat_map(|x| x.to_le_bytes()).collect()),
+        );
         self
     }
     fn bytes(&mut self, name: &str, v: &[u8]) -> &mut Self {
@@ -247,10 +255,17 @@ fn host_run(bin: &std::path::Path, input: &HostArrays) -> HostArrays {
             f.write_all(bytes).unwrap();
         }
     }
-    let st = std::process::Command::new(bin).arg(&inp).arg(&outp).status().unwrap();
+    let st = std::process::Command::new(bin)
+        .arg(&inp)
+        .arg(&outp)
+        .status()
+        .unwrap();
     assert!(st.success(), "nlp_nms_host_test failed: {st}");
     let mut buf = Vec::new();
-    std::fs::File::open(&outp).unwrap().read_to_end(&mut buf).unwrap();
+    std::fs::File::open(&outp)
+        .unwrap()
+        .read_to_end(&mut buf)
+        .unwrap();
     let _ = std::fs::remove_file(&inp);
     let _ = std::fs::remove_file(&outp);
 
@@ -274,12 +289,13 @@ fn host_run(bin: &std::path::Path, input: &HostArrays) -> HostArrays {
 
 fn max_diff(a: &[f32], b: &[f32]) -> f32 {
     assert_eq!(a.len(), b.len());
-    a.iter()
-        .zip(b.iter())
-        .fold(0.0f32, |m, (&x, &y)| {
-            assert!(x.is_finite() && y.is_finite(), "non-finite detected: {x} vs {y}");
-            m.max((x - y).abs())
-        })
+    a.iter().zip(b.iter()).fold(0.0f32, |m, (&x, &y)| {
+        assert!(
+            x.is_finite() && y.is_finite(),
+            "non-finite detected: {x} vs {y}"
+        );
+        m.max((x - y).abs())
+    })
 }
 
 #[test]
@@ -342,9 +358,14 @@ fn host_emulated_nlp_nms_and_bank_top2_kernels() {
     let vocab_q8 = encode_q8_bytes(&vocab_f, d);
     let sub_ids = [1u32, 3, 7, 12, 20, 2, 5];
     let word_ptr = [0u32, 2, 3, 3, 5, 7, 7]; // B=2, W=3 -> 6 words (2 empty)
-    let sif = det(v, 202).into_iter().map(|x| x.abs() + 0.1).collect::<Vec<_>>();
+    let sif = det(v, 202)
+        .into_iter()
+        .map(|x| x.abs() + 0.1)
+        .collect::<Vec<_>>();
     let sg = det(d, 203);
-    let wf = [0.2f32, 0.1, 0.8, 0.6, 0.0, 0.0, 0.5, 0.0, 0.1, 0.9, 0.0, 0.0];
+    let wf = [
+        0.2f32, 0.1, 0.8, 0.6, 0.0, 0.0, 0.5, 0.0, 0.1, 0.9, 0.0, 0.0,
+    ];
     let ov = det(2 * 3 * d, 204);
     let ocs = det(d, 205);
     let beta = [2.0f32, 1.5, -0.2, -0.5];
@@ -384,7 +405,10 @@ fn host_emulated_nlp_nms_and_bank_top2_kernels() {
     let h_ref = hidden_segpool_gate_cpu(&hidden, &word_ptr, Some(&sg), hb, hw, hs, d, prefix_len);
     let mut req = HostArrays::default();
     req.str("op", "hidden_segpool")
-        .u32("dims", &[hb as u32, hw as u32, hs as u32, d as u32, prefix_len as u32])
+        .u32(
+            "dims",
+            &[hb as u32, hw as u32, hs as u32, d as u32, prefix_len as u32],
+        )
         .f32("hidden", &hidden)
         .u32("word_ptr", &word_ptr)
         .f32("subword_gate", &sg);
@@ -476,7 +500,10 @@ fn host_emulated_nlp_nms_and_bank_top2_kernels() {
 #[test]
 fn packed_syntax_head_and_static_encoder_safetensors() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    let path = dir.join(format!("test_stanza_static_{}.safetensors", std::process::id()));
+    let path = dir.join(format!(
+        "test_stanza_static_{}.safetensors",
+        std::process::id()
+    ));
     let (v, d) = (32usize, 288usize);
 
     let mut tensors: HashMap<String, Tensor> = HashMap::new();
@@ -521,8 +548,12 @@ fn packed_syntax_head_and_static_encoder_safetensors() {
     );
     tensors.insert(
         "head.w_packed.q8_0".into(),
-        Tensor::from_vec(wp_bytes, (PACKED_OUT_DIM, (d / QK8_0) * Q8_BLOCK_BYTES), &Device::Cpu)
-            .unwrap(),
+        Tensor::from_vec(
+            wp_bytes,
+            (PACKED_OUT_DIM, (d / QK8_0) * Q8_BLOCK_BYTES),
+            &Device::Cpu,
+        )
+        .unwrap(),
     );
     tensors.insert(
         "head.b_packed".into(),
@@ -546,8 +577,12 @@ fn packed_syntax_head_and_static_encoder_safetensors() {
     );
     tensors.insert(
         "calib.scalars".into(),
-        Tensor::from_vec(vec![10.0f32, -5.0, 0.35, 1e-3, 100.0, 0.999], (6,), &Device::Cpu)
-            .unwrap(),
+        Tensor::from_vec(
+            vec![10.0f32, -5.0, 0.35, 1e-3, 100.0, 0.999],
+            (6,),
+            &Device::Cpu,
+        )
+        .unwrap(),
     );
     candle::safetensors::save(&tensors, &path).unwrap();
 
@@ -567,7 +602,10 @@ fn packed_syntax_head_and_static_encoder_safetensors() {
             w,
         )
         .unwrap();
-    let arcs_cpu = cpu_enc.head.score_arcs(&cpu_out.q_arc, &cpu_out.k_arc).unwrap();
+    let arcs_cpu = cpu_enc
+        .head
+        .score_arcs(&cpu_out.q_arc, &cpu_out.k_arc)
+        .unwrap();
     assert_eq!(arcs_cpu.dims(), &[b, w, w + 1]);
     let heads = vec![vec![0, 1, 2, 2, 1]; b];
     let rels_cpu = cpu_enc
@@ -590,7 +628,12 @@ fn packed_syntax_head_and_static_encoder_safetensors() {
                 w,
             )
             .unwrap();
-        let p_c = cpu_out.p_head.flatten_all().unwrap().to_vec1::<f32>().unwrap();
+        let p_c = cpu_out
+            .p_head
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
         let p_g = gpu_out
             .p_head
             .to_device(&Device::Cpu)
@@ -603,7 +646,10 @@ fn packed_syntax_head_and_static_encoder_safetensors() {
     }
 
     // Corrupt Q8_0 byte length must return Err, never panic in as_t_slice!
-    let bad_path = dir.join(format!("test_stanza_bad_{}.safetensors", std::process::id()));
+    let bad_path = dir.join(format!(
+        "test_stanza_bad_{}.safetensors",
+        std::process::id()
+    ));
     tensors.insert(
         "head.w_packed.q8_0".into(),
         Tensor::from_vec(vec![0u8; 17], (17,), &Device::Cpu).unwrap(),

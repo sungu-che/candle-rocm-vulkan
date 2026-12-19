@@ -38,10 +38,15 @@ pub fn encode(
         bail!("elements ({}) not divisible by cols={cols}", xs.len());
     }
     if !supported(dtype) {
-        bail!("importance::encode: unsupported dtype {dtype:?} (Q8_0, Q6K, Q5K, Q4K, F16, BF16, F32)");
+        bail!(
+            "importance::encode: unsupported dtype {dtype:?} (Q8_0, Q6K, Q5K, Q4K, F16, BF16, F32)"
+        );
     }
     if !cols.is_multiple_of(dtype.block_size()) {
-        bail!("cols={cols} is not a multiple of {dtype:?} block size {}", dtype.block_size());
+        bail!(
+            "cols={cols} is not a multiple of {dtype:?} block size {}",
+            dtype.block_size()
+        );
     }
     if let Some(w) = importance {
         if w.len() != cols {
@@ -149,11 +154,21 @@ pub(crate) fn fit_asymmetric(x: &[f32], w: &[f32], nmax: i32) -> (f32, f32) {
         let det = sum_w * sl2 - sl * sl;
         let scale_only = || if sl2 > 0.0 { sxl / sl2 } else { 0.0 };
         let (mut d, mut off) = if det > 0.0 {
-            ((sum_w * sxl - sum_x * sl) / det, (sl2 * sum_x - sl * sxl) / det)
+            (
+                (sum_w * sxl - sum_x * sl) / det,
+                (sl2 * sum_x - sl * sxl) / det,
+            )
         } else if sl2 > 0.0 {
             (scale_only(), 0.0)
         } else {
-            (0.0, if sum_w > 0.0 { (sum_x / sum_w).min(0.0) } else { 0.0 })
+            (
+                0.0,
+                if sum_w > 0.0 {
+                    (sum_x / sum_w).min(0.0)
+                } else {
+                    0.0
+                },
+            )
         };
         if off > 0.0 {
             d = scale_only();
@@ -251,7 +266,9 @@ fn q45_k(x: &[f32], colw: Option<&[f32]>, nmax: i32, out: &mut Vec<u8>) {
             continue;
         }
         for i in 0..32 {
-            l[32 * j + i] = ((x[32 * j + i] + dm) / dd).round_ties_even().clamp(0.0, top) as u8;
+            l[32 * j + i] = ((x[32 * j + i] + dm) / dd)
+                .round_ties_even()
+                .clamp(0.0, top) as u8;
         }
     }
     out.extend_from_slice(&d.to_bits().to_le_bytes());
@@ -376,7 +393,11 @@ mod tests {
                 s ^= s >> 17;
                 s ^= s << 5;
                 let base = ((s as f32 / u32::MAX as f32) - 0.5) * 0.04;
-                if i % 97 == 0 { base * 6.0 } else { base }
+                if i % 97 == 0 {
+                    base * 6.0
+                } else {
+                    base
+                }
             })
             .collect()
     }
@@ -394,14 +415,24 @@ mod tests {
     fn importance_ggml_roundtrip_and_column_weighting() -> Result<()> {
         let cols = 512;
         let xs = heavy(32, cols, 17);
-        let imp: Vec<f32> = (0..cols).map(|c| if c % 2 == 0 { 100.0 } else { 1.0 }).collect();
+        let imp: Vec<f32> = (0..cols)
+            .map(|c| if c % 2 == 0 { 100.0 } else { 1.0 })
+            .collect();
         let even = |v: &[f32]| -> Vec<f32> { v.iter().step_by(2).copied().collect() };
-        for dtype in [GgmlDType::Q4K, GgmlDType::Q5K, GgmlDType::Q6K, GgmlDType::Q8_0] {
+        for dtype in [
+            GgmlDType::Q4K,
+            GgmlDType::Q5K,
+            GgmlDType::Q6K,
+            GgmlDType::Q8_0,
+        ] {
             let plain = decode(dtype, &encode(&xs, cols, dtype, None)?, 32, cols)?;
             let weighted = decode(dtype, &encode(&xs, cols, dtype, Some(&imp))?, 32, cols)?;
             let e_plain = rel(&even(&plain), &even(&xs));
             let e_weighted = rel(&even(&weighted), &even(&xs));
-            assert!(e_weighted < e_plain, "{dtype:?}: weighted {e_weighted} vs plain {e_plain}");
+            assert!(
+                e_weighted < e_plain,
+                "{dtype:?}: weighted {e_weighted} vs plain {e_plain}"
+            );
         }
         Ok(())
     }

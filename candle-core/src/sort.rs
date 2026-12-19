@@ -288,7 +288,11 @@ impl crate::CustomOp1 for ArgSort {
         let ncols_pad = next_power_of_2(ncols);
         let src_owned;
         let src_ptr = if layout.is_contiguous() {
-            unsafe { storage.device_ptr().add(layout.start_offset() * storage.dtype().size_in_bytes()) }
+            unsafe {
+                storage
+                    .device_ptr()
+                    .add(layout.start_offset() * storage.dtype().size_in_bytes())
+            }
         } else {
             src_owned = storage.contiguous_copy(layout)?;
             src_owned.device_ptr()
@@ -303,14 +307,21 @@ impl crate::CustomOp1 for ArgSort {
                 .usize(nrows)
                 .u32(ncols as u32)
                 .u32(ncols_pad as u32);
-            dev.launch(func, (nrows.min(65535) as u32, 1, 1), (256, 1, 1), 0, &mut args)?;
+            dev.launch(
+                func,
+                (nrows.min(65535) as u32, 1, 1),
+                (256, 1, 1),
+                0,
+                &mut args,
+            )?;
         } else {
             let pad_total = nrows * ncols_pad;
             let buf = dev.alloc(pad_total * 4)?;
             let total_tiles = (nrows * (ncols_pad / 2048)).min(65535) as u32;
 
             // Phase 1: Fused LDS initialization + k = 2..2048 (replaces init + 66 global launches).
-            let tile_init_fn = dev.get_func(Module::Sort, &format!("asort_tile_init_{dir}_{sfx}"))?;
+            let tile_init_fn =
+                dev.get_func(Module::Sort, &format!("asort_tile_init_{dir}_{sfx}"))?;
             let mut tia = LaunchArgs::new();
             tia.ptr(src_ptr)
                 .ptr(buf.as_ptr())

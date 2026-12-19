@@ -54,7 +54,8 @@ impl HipModule {
             name: name.to_string(),
         })?;
         let mut func = std::ptr::null_mut();
-        let code = unsafe { hip_runtime::hipModuleGetFunction(&mut func, self.module, c_name.as_ptr()) };
+        let code =
+            unsafe { hip_runtime::hipModuleGetFunction(&mut func, self.module, c_name.as_ptr()) };
         if code != hip_runtime::HIP_SUCCESS || func.is_null() {
             return Err(HipError::KernelNotFound {
                 name: format!("{name} ({})", crate::error::error_string(code)),
@@ -109,7 +110,8 @@ pub fn default_arch() -> String {
     }
     let mut dev: i32 = 0;
     if unsafe { hip_runtime::hipGetDevice(&mut dev) } == hip_runtime::HIP_SUCCESS {
-        if let Ok(arch) = crate::device::HipDevice::new(dev.max(0) as usize).and_then(|d| d.arch()) {
+        if let Ok(arch) = crate::device::HipDevice::new(dev.max(0) as usize).and_then(|d| d.arch())
+        {
             return arch.name;
         }
     }
@@ -130,9 +132,9 @@ pub fn compile_kernel(src: &Path, out: &Path, arch: &str) -> Result<()> {
         cmd.arg(format!("--offload-arch={a}"));
     }
     cmd.arg("-O3").arg("-o").arg(out).arg(src);
-    let status = cmd
-        .status()
-        .map_err(|e| HipError::KernelCompileFailed { msg: format!("{hipcc:?}: {e}") })?;
+    let status = cmd.status().map_err(|e| HipError::KernelCompileFailed {
+        msg: format!("{hipcc:?}: {e}"),
+    })?;
     if !status.success() {
         return Err(HipError::KernelCompileFailed {
             msg: format!("{hipcc:?} exited with {status}"),

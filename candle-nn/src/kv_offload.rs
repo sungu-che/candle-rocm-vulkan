@@ -81,16 +81,14 @@ impl HostBuf {
             Self::Vec(v) => v.copy_from_slice(src),
             #[cfg(feature = "rocm")]
             Self::RocmPinned(p) => {
-                let bytes = unsafe {
-                    std::slice::from_raw_parts(src.as_ptr() as *const u8, src.len() * 4)
-                };
+                let bytes =
+                    unsafe { std::slice::from_raw_parts(src.as_ptr() as *const u8, src.len() * 4) };
                 p.as_mut_slice().copy_from_slice(bytes);
             }
             #[cfg(feature = "cuda")]
             Self::CudaPinned(p) => {
-                let bytes = unsafe {
-                    std::slice::from_raw_parts(src.as_ptr() as *const u8, src.len() * 4)
-                };
+                let bytes =
+                    unsafe { std::slice::from_raw_parts(src.as_ptr() as *const u8, src.len() * 4) };
                 p.as_mut_slice().copy_from_slice(bytes);
             }
         }
@@ -548,11 +546,8 @@ impl OffloadedTurboKvEngine {
 
         #[cfg(feature = "rocm")]
         if use_async {
-            if let (
-                Some(copy),
-                HostBuf::RocmPinned(kp),
-                HostBuf::RocmPinned(vp),
-            ) = (&self.rocm_copy, &slab.k_buf, &slab.v_buf)
+            if let (Some(copy), HostBuf::RocmPinned(kp), HostBuf::RocmPinned(vp)) =
+                (&self.rocm_copy, &slab.k_buf, &slab.v_buf)
             {
                 let (ks, _) = slot.k_tensor.storage_and_layout();
                 let (vs, _) = slot.v_tensor.storage_and_layout();
@@ -568,11 +563,8 @@ impl OffloadedTurboKvEngine {
 
         #[cfg(feature = "cuda")]
         if use_async {
-            if let (
-                Some(copy),
-                HostBuf::CudaPinned(kp),
-                HostBuf::CudaPinned(vp),
-            ) = (&self.cuda_copy, &slab.k_buf, &slab.v_buf)
+            if let (Some(copy), HostBuf::CudaPinned(kp), HostBuf::CudaPinned(vp)) =
+                (&self.cuda_copy, &slab.k_buf, &slab.v_buf)
             {
                 let (ks, _) = slot.k_tensor.storage_and_layout();
                 let (vs, _) = slot.v_tensor.storage_and_layout();
@@ -623,7 +615,10 @@ impl OffloadedTurboKvEngine {
     pub fn wait_staged(&mut self, slot_idx: usize) -> Result<(Tensor, Tensor, usize)> {
         let slot = &mut self.slots[slot_idx & 1];
         let Some((b, hkv, kv_len, kw, vw)) = slot.active_shape else {
-            bail!("OffloadedTurboKvEngine: slot {} has no staged slab", slot_idx & 1);
+            bail!(
+                "OffloadedTurboKvEngine: slot {} has no staged slab",
+                slot_idx & 1
+            );
         };
         slot.wait_on_compute(&self.device)?;
         let (k_view, v_view) = if kv_len == self.max_kv_len || !slot.compact_async {
@@ -711,7 +706,8 @@ mod tests {
 
         let pack = |qz: &TurboQuantizer, x: &Tensor| -> Result<Tensor> {
             let flat = x.reshape((b * hkv * lk, d))?;
-            qz.quantize_rows(&flat)?.reshape((b, hkv, lk, qz.row_words()))
+            qz.quantize_rows(&flat)?
+                .reshape((b, hkv, lk, qz.row_words()))
         };
         let kp0 = pack(&kq, &k0)?;
         let vp0 = pack(&vq, &v0)?;
@@ -725,7 +721,8 @@ mod tests {
         let ref0 = attention_packed(&q, &kp0, &vp0, lk, &kq, &vq, &cfg)?;
         let ref1 = attention_packed(&q, &kp1, &vp1, lk, &kq, &vq, &cfg)?;
 
-        let mut engine = OffloadedTurboKvEngine::new(&dev, b, hkv, lk, kq.row_words(), vq.row_words())?;
+        let mut engine =
+            OffloadedTurboKvEngine::new(&dev, b, hkv, lk, kq.row_words(), vq.row_words())?;
         let outs = engine.run_layers(&[slab0, slab1], &kq, &vq, &cfg, |_| Ok(q.clone()))?;
         assert_eq!(outs.len(), 2);
         let d0 = (&outs[0] - &ref0)?.abs()?.max_all()?.to_scalar::<f32>()?;

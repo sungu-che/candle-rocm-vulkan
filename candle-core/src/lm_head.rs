@@ -46,12 +46,7 @@ impl CsGuardParams {
         let w_f32 = w_rest.to_dtype(DType::F32)?;
         let mu_rest = w_f32.mean(0)?.contiguous()?;
         let centered = w_f32.broadcast_sub(&mu_rest)?;
-        let max_norm = centered
-            .sqr()?
-            .sum(1)?
-            .sqrt()?
-            .max(0)?
-            .to_scalar::<f32>()?;
+        let max_norm = centered.sqr()?.sum(1)?.sqrt()?.max(0)?.to_scalar::<f32>()?;
         let b_rest_max = match b_rest {
             Some(b) => b.to_dtype(DType::F32)?.max(0)?.to_scalar::<f32>()?,
             None => 0.0,
@@ -270,7 +265,12 @@ pub fn fused_linear_argmax_cs(
                 );
             }
             (
-                Some(g.mu_rest.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?),
+                Some(
+                    g.mu_rest
+                        .to_device(&dev)?
+                        .to_dtype(DType::F32)?
+                        .contiguous()?,
+                ),
                 g.w_rest_bound,
                 g.b_rest_max,
                 true,
@@ -490,7 +490,10 @@ pub fn fused_linear_argmax_cs(
                 })
                 .collect();
             let rescue = if check_cs {
-                let x_cpu = x_2d.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
+                let x_cpu = x_2d
+                    .to_device(&Device::Cpu)?
+                    .flatten_all()?
+                    .to_vec1::<f32>()?;
                 let mu_cpu = match &mu_f32 {
                     Some(mu) => Some(mu.to_device(&Device::Cpu)?.to_vec1::<f32>()?),
                     None => None,
@@ -573,7 +576,10 @@ pub fn fused_quant_argmax_cs(
                 let bias_f32 = match bias {
                     Some(b) => {
                         if b.dims() != [v_valid] {
-                            bail!("fused_quant_argmax_cs: bias shape {:?} != [{v_valid}]", b.dims());
+                            bail!(
+                                "fused_quant_argmax_cs: bias shape {:?} != [{v_valid}]",
+                                b.dims()
+                            );
                         }
                         Some(b.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?)
                     }
@@ -582,7 +588,10 @@ pub fn fused_quant_argmax_cs(
                 let cids_u32 = match core_ids {
                     Some(c) => {
                         if c.dims() != [v_valid] {
-                            bail!("fused_quant_argmax_cs: core_ids shape {:?} != [{v_valid}]", c.dims());
+                            bail!(
+                                "fused_quant_argmax_cs: core_ids shape {:?} != [{v_valid}]",
+                                c.dims()
+                            );
                         }
                         Some(c.to_device(&dev)?.to_dtype(DType::U32)?.contiguous()?)
                     }
@@ -591,10 +600,18 @@ pub fn fused_quant_argmax_cs(
                 let (mu_f32, w_bound, b_max, check_cs) = match cs_guard {
                     Some(g) => {
                         if g.mu_rest.dims() != [k] {
-                            bail!("fused_quant_argmax_cs: mu_rest shape {:?} != [{k}]", g.mu_rest.dims());
+                            bail!(
+                                "fused_quant_argmax_cs: mu_rest shape {:?} != [{k}]",
+                                g.mu_rest.dims()
+                            );
                         }
                         (
-                            Some(g.mu_rest.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?),
+                            Some(
+                                g.mu_rest
+                                    .to_device(&dev)?
+                                    .to_dtype(DType::F32)?
+                                    .contiguous()?,
+                            ),
                             g.w_rest_bound,
                             g.b_rest_max,
                             true,
@@ -678,7 +695,10 @@ pub fn fused_quant_argmax_cs(
             let bias_f32 = match bias {
                 Some(b) => {
                     if b.dims() != [v_valid] {
-                        bail!("fused_quant_argmax_cs: bias shape {:?} != [{v_valid}]", b.dims());
+                        bail!(
+                            "fused_quant_argmax_cs: bias shape {:?} != [{v_valid}]",
+                            b.dims()
+                        );
                     }
                     Some(b.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?)
                 }
@@ -687,7 +707,10 @@ pub fn fused_quant_argmax_cs(
             let cids_u32 = match core_ids {
                 Some(c) => {
                     if c.dims() != [v_valid] {
-                        bail!("fused_quant_argmax_cs: core_ids shape {:?} != [{v_valid}]", c.dims());
+                        bail!(
+                            "fused_quant_argmax_cs: core_ids shape {:?} != [{v_valid}]",
+                            c.dims()
+                        );
                     }
                     Some(c.to_device(&dev)?.to_dtype(DType::U32)?.contiguous()?)
                 }
@@ -696,10 +719,18 @@ pub fn fused_quant_argmax_cs(
             let (mu_f32, w_bound, b_max, check_cs) = match cs_guard {
                 Some(g) => {
                     if g.mu_rest.dims() != [k] {
-                        bail!("fused_quant_argmax_cs: mu_rest shape {:?} != [{k}]", g.mu_rest.dims());
+                        bail!(
+                            "fused_quant_argmax_cs: mu_rest shape {:?} != [{k}]",
+                            g.mu_rest.dims()
+                        );
                     }
                     (
-                        Some(g.mu_rest.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?),
+                        Some(
+                            g.mu_rest
+                                .to_device(&dev)?
+                                .to_dtype(DType::F32)?
+                                .contiguous()?,
+                        ),
                         g.w_rest_bound,
                         g.b_rest_max,
                         true,
@@ -770,7 +801,10 @@ pub fn fused_quant_argmax_cs(
     let mut sub_logits = qweight.forward_exact(&x_2d)?;
     if let Some(b) = bias {
         if b.dims() != [v_valid] {
-            bail!("fused_quant_argmax_cs: bias shape {:?} != [{v_valid}]", b.dims());
+            bail!(
+                "fused_quant_argmax_cs: bias shape {:?} != [{v_valid}]",
+                b.dims()
+            );
         }
         let b_dev = b.to_device(&dev)?.to_dtype(sub_logits.dtype())?;
         sub_logits = sub_logits.broadcast_add(&b_dev.unsqueeze(0)?)?;
@@ -860,7 +894,12 @@ pub fn logits_argmax_cs(
                 );
             }
             (
-                Some(g.mu_rest.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?),
+                Some(
+                    g.mu_rest
+                        .to_device(&dev)?
+                        .to_dtype(DType::F32)?
+                        .contiguous()?,
+                ),
                 g.w_rest_bound,
                 g.b_rest_max,
             )
@@ -1134,7 +1173,10 @@ pub fn fused_bank_top2_cs(
     let bias_f32 = match bias {
         Some(b) => {
             if b.dims() != [v_valid] {
-                bail!("fused_bank_top2_cs: bias shape {:?} != [{v_valid}]", b.dims());
+                bail!(
+                    "fused_bank_top2_cs: bias shape {:?} != [{v_valid}]",
+                    b.dims()
+                );
             }
             Some(b.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?)
         }
@@ -1143,7 +1185,10 @@ pub fn fused_bank_top2_cs(
     let cids_u32 = match core_ids {
         Some(c) => {
             if c.dims() != [v_valid] {
-                bail!("fused_bank_top2_cs: core_ids shape {:?} != [{v_valid}]", c.dims());
+                bail!(
+                    "fused_bank_top2_cs: core_ids shape {:?} != [{v_valid}]",
+                    c.dims()
+                );
             }
             Some(c.to_device(&dev)?.to_dtype(DType::U32)?.contiguous()?)
         }
@@ -1152,10 +1197,18 @@ pub fn fused_bank_top2_cs(
     let (mu_f32, w_bound, b_max, check_cs) = match cs_guard {
         Some(g) => {
             if g.mu_rest.dims() != [k] {
-                bail!("fused_bank_top2_cs: mu_rest shape {:?} != [{k}]", g.mu_rest.dims());
+                bail!(
+                    "fused_bank_top2_cs: mu_rest shape {:?} != [{k}]",
+                    g.mu_rest.dims()
+                );
             }
             (
-                Some(g.mu_rest.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?),
+                Some(
+                    g.mu_rest
+                        .to_device(&dev)?
+                        .to_dtype(DType::F32)?
+                        .contiguous()?,
+                ),
                 g.w_rest_bound,
                 g.b_rest_max,
                 true,
@@ -1169,7 +1222,9 @@ pub fn fused_bank_top2_cs(
         Device::Cuda(_) => {
             let (xs, xl) = x_c.storage_and_layout();
             let (ws, wl) = w_c.storage_and_layout();
-            let (Storage::Cuda(xc), Storage::Cuda(wc)) = (&*xs, &*ws) else { unreachable!() };
+            let (Storage::Cuda(xc), Storage::Cuda(wc)) = (&*xs, &*ws) else {
+                unreachable!()
+            };
             let bg = bias_f32.as_ref().map(|t| t.storage_and_layout());
             let cg = cids_u32.as_ref().map(|t| t.storage_and_layout());
             let mg = mu_f32.as_ref().map(|t| t.storage_and_layout());
@@ -1208,7 +1263,9 @@ pub fn fused_bank_top2_cs(
         Device::Rocm(_) => {
             let (xs, xl) = x_c.storage_and_layout();
             let (ws, wl) = w_c.storage_and_layout();
-            let (Storage::Rocm(xr), Storage::Rocm(wr)) = (&*xs, &*ws) else { unreachable!() };
+            let (Storage::Rocm(xr), Storage::Rocm(wr)) = (&*xs, &*ws) else {
+                unreachable!()
+            };
             let bg = bias_f32.as_ref().map(|t| t.storage_and_layout());
             let cg = cids_u32.as_ref().map(|t| t.storage_and_layout());
             let mg = mu_f32.as_ref().map(|t| t.storage_and_layout());
@@ -1247,7 +1304,9 @@ pub fn fused_bank_top2_cs(
         Device::Vulkan(vdev) if crate::vulkan_backend::decoder_ops::vk_fused_ready(vdev) => {
             let (xs, xl) = x_c.storage_and_layout();
             let (ws, wl) = w_c.storage_and_layout();
-            let (Storage::Vulkan(xv), Storage::Vulkan(wv)) = (&*xs, &*ws) else { unreachable!() };
+            let (Storage::Vulkan(xv), Storage::Vulkan(wv)) = (&*xs, &*ws) else {
+                unreachable!()
+            };
             let bg = bias_f32.as_ref().map(|t| t.storage_and_layout());
             let cg = cids_u32.as_ref().map(|t| t.storage_and_layout());
             let mg = mu_f32.as_ref().map(|t| t.storage_and_layout());
@@ -1283,8 +1342,16 @@ pub fn fused_bank_top2_cs(
             })
         }
         _ => {
-            let x_cpu = x_c.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
-            let w_cpu = w_c.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+            let x_cpu = x_c
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
+            let w_cpu = w_c
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
             let b_cpu = match &bias_f32 {
                 Some(b) => Some(b.to_device(&Device::Cpu)?.to_vec1::<f32>()?),
                 None => None,
@@ -1356,7 +1423,10 @@ pub fn logits_bank_top2_cs(
     let cids_u32 = match core_ids {
         Some(c) => {
             if c.dims() != [v_valid] {
-                bail!("logits_bank_top2_cs: core_ids shape {:?} != [{v_valid}]", c.dims());
+                bail!(
+                    "logits_bank_top2_cs: core_ids shape {:?} != [{v_valid}]",
+                    c.dims()
+                );
             }
             Some(c.to_device(&dev)?.to_dtype(DType::U32)?.contiguous()?)
         }
@@ -1367,7 +1437,10 @@ pub fn logits_bank_top2_cs(
             check_float_dtype(h.dtype(), "logits_bank_top2_cs(hidden)")?;
             let k = *h.dims().last().unwrap_or(&0);
             if h.elem_count() != m * k || k == 0 {
-                bail!("logits_bank_top2_cs: hidden shape {:?} incompatible with M={m}", h.dims());
+                bail!(
+                    "logits_bank_top2_cs: hidden shape {:?} incompatible with M={m}",
+                    h.dims()
+                );
             }
             (Some(h.to_device(&dev)?.contiguous()?), k)
         }
@@ -1379,10 +1452,18 @@ pub fn logits_bank_top2_cs(
                 bail!("logits_bank_top2_cs: cs_guard requires hidden");
             }
             if g.mu_rest.dims() != [k] {
-                bail!("logits_bank_top2_cs: mu_rest shape {:?} != [{k}]", g.mu_rest.dims());
+                bail!(
+                    "logits_bank_top2_cs: mu_rest shape {:?} != [{k}]",
+                    g.mu_rest.dims()
+                );
             }
             (
-                Some(g.mu_rest.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?),
+                Some(
+                    g.mu_rest
+                        .to_device(&dev)?
+                        .to_dtype(DType::F32)?
+                        .contiguous()?,
+                ),
                 g.w_rest_bound,
                 g.b_rest_max,
                 true,
@@ -1395,7 +1476,9 @@ pub fn logits_bank_top2_cs(
         #[cfg(feature = "cuda")]
         Device::Cuda(_) => {
             let (ls, ll) = l_ref.storage_and_layout();
-            let Storage::Cuda(lc) = &*ls else { unreachable!() };
+            let Storage::Cuda(lc) = &*ls else {
+                unreachable!()
+            };
             let cg = cids_u32.as_ref().map(|t| t.storage_and_layout());
             let hg = h_c.as_ref().map(|t| t.storage_and_layout());
             let mg = mu_f32.as_ref().map(|t| t.storage_and_layout());
@@ -1432,7 +1515,9 @@ pub fn logits_bank_top2_cs(
         #[cfg(feature = "rocm")]
         Device::Rocm(_) => {
             let (ls, ll) = l_ref.storage_and_layout();
-            let Storage::Rocm(lr) = &*ls else { unreachable!() };
+            let Storage::Rocm(lr) = &*ls else {
+                unreachable!()
+            };
             let cg = cids_u32.as_ref().map(|t| t.storage_and_layout());
             let hg = h_c.as_ref().map(|t| t.storage_and_layout());
             let mg = mu_f32.as_ref().map(|t| t.storage_and_layout());
@@ -1469,7 +1554,9 @@ pub fn logits_bank_top2_cs(
         #[cfg(feature = "vulkan")]
         Device::Vulkan(vdev) if crate::vulkan_backend::decoder_ops::vk_fused_ready(vdev) => {
             let (ls, ll) = l_ref.storage_and_layout();
-            let Storage::Vulkan(lv) = &*ls else { unreachable!() };
+            let Storage::Vulkan(lv) = &*ls else {
+                unreachable!()
+            };
             let cg = cids_u32.as_ref().map(|t| t.storage_and_layout());
             let hg = h_c.as_ref().map(|t| t.storage_and_layout());
             let mg = mu_f32.as_ref().map(|t| t.storage_and_layout());
@@ -1504,13 +1591,23 @@ pub fn logits_bank_top2_cs(
             })
         }
         _ => {
-            let l_cpu = l_ref.contiguous()?.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+            let l_cpu = l_ref
+                .contiguous()?
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
             let c_cpu = match &cids_u32 {
                 Some(c) => Some(c.to_device(&Device::Cpu)?.to_vec1::<u32>()?),
                 None => None,
             };
             let h_cpu = match &h_c {
-                Some(h) => Some(h.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?),
+                Some(h) => Some(
+                    h.to_device(&Device::Cpu)?
+                        .to_dtype(DType::F32)?
+                        .flatten_all()?
+                        .to_vec1::<f32>()?,
+                ),
                 None => None,
             };
             let mu_cpu = match &mu_f32 {

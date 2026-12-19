@@ -457,8 +457,7 @@ impl RowCodec {
     /// Reconstructs one vector in the rotated domain (QJL correction included).
     pub fn dequantize_row(&self, row: &[u32], out: &mut [f32]) {
         const FP4_LUT: [f32; 16] = [
-            0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0,
-            -6.0,
+            0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0,
         ];
         #[cfg(target_arch = "x86_64")]
         #[target_feature(enable = "avx2")]
@@ -698,10 +697,7 @@ pub fn tq_tile_launch(
 ) -> Option<(String, usize, usize, usize)> {
     use super::attention::{tile_config, FA_DECODE_MAX_Q, FA_MAX_HEAD_DIM};
     use super::config::FlashAttnVersion;
-    if args.lq <= FA_DECODE_MAX_Q
-        || args.d > FA_MAX_HEAD_DIM
-        || version == FlashAttnVersion::V1
-    {
+    if args.lq <= FA_DECODE_MAX_Q || args.d > FA_MAX_HEAD_DIM || version == FlashAttnVersion::V1 {
         return None;
     }
     for v in [version, FlashAttnVersion::V2] {

@@ -18,13 +18,24 @@ fn tol(dtype: DType) -> f64 {
 fn assert_close(gpu: &Tensor, cpu: &Tensor, what: &str) -> Result<()> {
     assert_eq!(gpu.dims(), cpu.dims(), "{what}: shape");
     assert_eq!(gpu.dtype(), cpu.dtype(), "{what}: dtype");
-    assert!(gpu.device().is_rocm(), "{what}: result left the rocm device");
+    assert!(
+        gpu.device().is_rocm(),
+        "{what}: result left the rocm device"
+    );
     let t = tol(gpu.dtype());
-    let a = gpu.to_device(&Device::Cpu)?.to_dtype(DType::F64)?.flatten_all()?.to_vec1::<f64>()?;
+    let a = gpu
+        .to_device(&Device::Cpu)?
+        .to_dtype(DType::F64)?
+        .flatten_all()?
+        .to_vec1::<f64>()?;
     let b = cpu.to_dtype(DType::F64)?.flatten_all()?.to_vec1::<f64>()?;
     for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
         let scale = x.abs().max(y.abs()).max(1.0);
-        assert!((x - y).abs() <= t * scale, "{what}: {i}: rocm={x} cpu={y} ({:?})", gpu.dtype());
+        assert!(
+            (x - y).abs() <= t * scale,
+            "{what}: {i}: rocm={x} cpu={y} ({:?})",
+            gpu.dtype()
+        );
     }
     Ok(())
 }
@@ -35,7 +46,11 @@ fn randn(shape: &[usize], dtype: DType) -> Result<Tensor> {
 
 const FLOATS: [DType; 4] = [DType::F32, DType::F64, DType::F16, DType::BF16];
 
-fn f64_ref(xs: &[&Tensor], dtype: DType, f: impl Fn(&[Tensor]) -> Result<Tensor>) -> Result<Tensor> {
+fn f64_ref(
+    xs: &[&Tensor],
+    dtype: DType,
+    f: impl Fn(&[Tensor]) -> Result<Tensor>,
+) -> Result<Tensor> {
     let xs = xs
         .iter()
         .map(|x| x.to_device(&Device::Cpu)?.to_dtype(DType::F64))
@@ -50,7 +65,11 @@ fn sigmoid_softmax() -> Result<()> {
         let x = randn(&[3, 5, 70], dtype)?;
         let xg = x.to_device(&dev)?;
         let sig = |v: &[Tensor]| (v[0].neg()?.exp()? + 1.0)?.recip();
-        assert_close(&candle_nn::ops::sigmoid(&xg)?, &f64_ref(&[&x], dtype, sig)?, "sigmoid")?;
+        assert_close(
+            &candle_nn::ops::sigmoid(&xg)?,
+            &f64_ref(&[&x], dtype, sig)?,
+            "sigmoid",
+        )?;
         assert_close(
             &candle_nn::ops::sigmoid(&xg.transpose(0, 2)?)?,
             &f64_ref(&[&x.transpose(0, 2)?], dtype, sig)?,
@@ -87,7 +106,11 @@ fn norms() -> Result<()> {
             let x = randn(&[3, 4, hidden], dtype)?;
             let alpha = (randn(&[hidden], dtype)? + 1.0)?;
             let beta = randn(&[hidden], dtype)?;
-            let (xg, ag, bg) = (x.to_device(&dev)?, alpha.to_device(&dev)?, beta.to_device(&dev)?);
+            let (xg, ag, bg) = (
+                x.to_device(&dev)?,
+                alpha.to_device(&dev)?,
+                beta.to_device(&dev)?,
+            );
             assert_close(
                 &candle_nn::ops::rms_norm(&xg, &ag, 1e-6)?,
                 &f64_ref(&[&x, &alpha], dtype, rms)?,
@@ -100,7 +123,11 @@ fn norms() -> Result<()> {
             )?;
             use candle::Module;
             let rms_g = candle_nn::RmsNorm::new(ag.clone(), 1e-6);
-            assert_close(&rms_g.forward(&xg)?, &f64_ref(&[&x, &alpha], dtype, rms)?, "RmsNorm module")?;
+            assert_close(
+                &rms_g.forward(&xg)?,
+                &f64_ref(&[&x, &alpha], dtype, rms)?,
+                "RmsNorm module",
+            )?;
         }
         let x = randn(&[5, 4, 32], dtype)?;
         let alpha = randn(&[32], dtype)?;
@@ -172,7 +199,11 @@ fn rotary() -> Result<()> {
         let c1 = cos.narrow(0, 4, 1)?.contiguous()?;
         let s1 = sin.narrow(0, 4, 1)?.contiguous()?;
         assert_close(
-            &candle_nn::rotary_emb::rope(&x1.to_device(&dev)?, &c1.to_device(&dev)?, &s1.to_device(&dev)?)?,
+            &candle_nn::rotary_emb::rope(
+                &x1.to_device(&dev)?,
+                &c1.to_device(&dev)?,
+                &s1.to_device(&dev)?,
+            )?,
             &candle_nn::rotary_emb::rope(&x1, &c1, &s1)?,
             "rope decode step",
         )?;
@@ -205,8 +236,9 @@ fn kv_cache_and_linear() -> Result<()> {
             assert_close(&yg, &lin_c.forward(&x)?, "linear")?;
         } else {
             let a = yg.to_device(&Device::Cpu)?.to_dtype(DType::F32)?;
-            let r = candle_nn::Linear::new(w.to_dtype(DType::F32)?, Some(bias.to_dtype(DType::F32)?))
-                .forward(&x.to_dtype(DType::F32)?)?;
+            let r =
+                candle_nn::Linear::new(w.to_dtype(DType::F32)?, Some(bias.to_dtype(DType::F32)?))
+                    .forward(&x.to_dtype(DType::F32)?)?;
             let diff = (a - r)?.abs()?.max_all()?.to_scalar::<f32>()?;
             assert!(diff < 0.1, "linear {dtype:?} diff {diff}");
         }

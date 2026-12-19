@@ -67,7 +67,9 @@ impl HipDevice {
     pub fn name(&self) -> Result<String> {
         let dev = self.handle()?;
         let mut buf = [0 as std::os::raw::c_char; 256];
-        check_hip(unsafe { hip_runtime::hipDeviceGetName(buf.as_mut_ptr(), buf.len() as i32, dev) })?;
+        check_hip(unsafe {
+            hip_runtime::hipDeviceGetName(buf.as_mut_ptr(), buf.len() as i32, dev)
+        })?;
         let name = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
         Ok(name.to_string_lossy().trim().to_string())
     }
@@ -91,13 +93,20 @@ impl HipDevice {
     /// GPU target (`gfx...`) of this device.
     pub fn arch(&self) -> Result<GpuArch> {
         let mut props = hip_runtime::hipDevicePropR0600Storage::zeroed();
-        check_hip(unsafe { hip_runtime::hipGetDevicePropertiesR0600(&mut props, self.ordinal as i32) })?;
-        let full = String::from_utf8_lossy(props.gcn_arch_name()).trim().to_string();
+        check_hip(unsafe {
+            hip_runtime::hipGetDevicePropertiesR0600(&mut props, self.ordinal as i32)
+        })?;
+        let full = String::from_utf8_lossy(props.gcn_arch_name())
+            .trim()
+            .to_string();
         let name = full.split(':').next().unwrap_or("").trim().to_string();
         if !name.starts_with("gfx") {
             return Err(HipError::HipRuntimeError {
                 code: hip_runtime::HIP_ERROR_NOT_FOUND,
-                msg: format!("unexpected gcnArchName {full:?} for device {}", self.ordinal),
+                msg: format!(
+                    "unexpected gcnArchName {full:?} for device {}",
+                    self.ordinal
+                ),
             });
         }
         Ok(GpuArch { full, name })
@@ -105,18 +114,24 @@ impl HipDevice {
 
     fn attribute(&self, attr: i32) -> Result<i32> {
         let mut v: i32 = 0;
-        check_hip(unsafe { hip_runtime::hipDeviceGetAttribute(&mut v, attr, self.ordinal as i32) })?;
+        check_hip(unsafe {
+            hip_runtime::hipDeviceGetAttribute(&mut v, attr, self.ordinal as i32)
+        })?;
         Ok(v)
     }
 
     /// Wavefront size: 32 on RDNA, 64 on GCN / CDNA.
     pub fn warp_size(&self) -> Result<u32> {
-        Ok(self.attribute(hip_runtime::hipDeviceAttributeWarpSize)?.max(0) as u32)
+        Ok(self
+            .attribute(hip_runtime::hipDeviceAttributeWarpSize)?
+            .max(0) as u32)
     }
 
     /// Number of compute units.
     pub fn compute_units(&self) -> Result<u32> {
-        Ok(self.attribute(hip_runtime::hipDeviceAttributeMultiprocessorCount)?.max(0) as u32)
+        Ok(self
+            .attribute(hip_runtime::hipDeviceAttributeMultiprocessorCount)?
+            .max(0) as u32)
     }
 }
 

@@ -142,7 +142,10 @@ impl CudaStorage {
         d: usize,
     ) -> Result<Self> {
         if vocab_q8.dtype() != GgmlDType::Q8_0 {
-            bail!("nlp_nms q8_sif_segpool: expected Q8_0 vocab, got {:?}", vocab_q8.dtype());
+            bail!(
+                "nlp_nms q8_sif_segpool: expected Q8_0 vocab, got {:?}",
+                vocab_q8.dtype()
+            );
         }
         if d == 0 || !d.is_multiple_of(32) || d > NLP_MAX_D {
             bail!("nlp_nms q8_sif_segpool: d={d} must be a multiple of 32 in 32..={NLP_MAX_D}");

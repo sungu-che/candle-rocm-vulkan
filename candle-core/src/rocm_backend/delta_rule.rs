@@ -46,7 +46,10 @@ impl RocmStorage {
         let dtype = self.dtype;
         let sfx = sfx(dtype)?;
         let Some(tile) = gd::scan_tile(p.dk, p.dv) else {
-            bail!("gated delta rule: head_k_dim {} is not supported by the fused kernel", p.dk)
+            bail!(
+                "gated delta rule: head_k_dim {} is not supported by the fused kernel",
+                p.dk
+            )
         };
         let c = p.conv_dim();
         let km1 = p.kc.saturating_sub(1);

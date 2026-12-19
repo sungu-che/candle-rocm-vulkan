@@ -9,11 +9,39 @@
 use crate::{Error, Result};
 
 extern "C" {
-    fn clCreateProgramWithSource(context: usize, count: u32, strings: *const *const std::ffi::c_void, lengths: *const usize, err: *mut i32) -> usize;
-    fn clBuildProgram(program: usize, ndev: u32, devices: *const usize, opts: *const std::ffi::c_void, cb: *const std::ffi::c_void, ud: *const std::ffi::c_void) -> i32;
+    fn clCreateProgramWithSource(
+        context: usize,
+        count: u32,
+        strings: *const *const std::ffi::c_void,
+        lengths: *const usize,
+        err: *mut i32,
+    ) -> usize;
+    fn clBuildProgram(
+        program: usize,
+        ndev: u32,
+        devices: *const usize,
+        opts: *const std::ffi::c_void,
+        cb: *const std::ffi::c_void,
+        ud: *const std::ffi::c_void,
+    ) -> i32;
     fn clCreateKernel(program: usize, name: *const std::ffi::c_void, err: *mut i32) -> usize;
-    fn clSetKernelArg(kernel: usize, index: u32, size: usize, value: *const std::ffi::c_void) -> i32;
-    fn clEnqueueNDRangeKernel(q: usize, kernel: usize, dim: u32, off: *const usize, gsz: *const usize, lsz: *const usize, nev: u32, ev: *const usize, e: *mut usize) -> i32;
+    fn clSetKernelArg(
+        kernel: usize,
+        index: u32,
+        size: usize,
+        value: *const std::ffi::c_void,
+    ) -> i32;
+    fn clEnqueueNDRangeKernel(
+        q: usize,
+        kernel: usize,
+        dim: u32,
+        off: *const usize,
+        gsz: *const usize,
+        lsz: *const usize,
+        nev: u32,
+        ev: *const usize,
+        e: *mut usize,
+    ) -> i32;
     fn clReleaseProgram(program: usize) -> i32;
     fn clReleaseKernel(kernel: usize) -> i32;
 }
@@ -60,7 +88,8 @@ impl Drop for KernelProg {
 
 /// Global per-context cache of compiled programs (compile once per process),
 /// using the same OnceLock<Mutex<T>> idiom as the CUDA backend.
-static PROGS: std::sync::OnceLock<std::sync::Mutex<Vec<(usize, KernelProg)>>> = std::sync::OnceLock::new();
+static PROGS: std::sync::OnceLock<std::sync::Mutex<Vec<(usize, KernelProg)>>> =
+    std::sync::OnceLock::new();
 
 /// Compile (or fetch cached) the kernel program for `(context, device_id)`.
 pub fn program_for(context: usize, device_id: usize) -> Result<usize> {
@@ -81,7 +110,16 @@ pub fn program_for(context: usize, device_id: usize) -> Result<usize> {
         return Err(err(e, "clCreateProgramWithSource"));
     }
     let prg = ProgGuard(pr);
-    let bc = unsafe { clBuildProgram(pr, 1, &device_id, std::ptr::null(), std::ptr::null(), std::ptr::null()) };
+    let bc = unsafe {
+        clBuildProgram(
+            pr,
+            1,
+            &device_id,
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    };
     if bc != CL_SUCCESS {
         // prg drops here -> clReleaseProgram (no leak on build failure).
         return Err(err(bc, "clBuildProgram"));
@@ -98,9 +136,11 @@ fn create_kernel(program: usize, name: &str) -> Result<usize> {
     // no terminator, so build one (this is what the docs/devloop call out).
     let name = match std::ffi::CString::new(name) {
         Ok(n) => n,
-        Err(_) => return Err(Error::Msg(format!(
-            "opencl create_kernel: kernel name {name:?} contains a NUL byte"
-        ))),
+        Err(_) => {
+            return Err(Error::Msg(format!(
+                "opencl create_kernel: kernel name {name:?} contains a NUL byte"
+            )))
+        }
     };
     let mut e: i32 = 0;
     let k = unsafe { clCreateKernel(program, name.as_ptr() as *const std::ffi::c_void, &mut e) };
@@ -127,7 +167,19 @@ fn addr_of<T: Sized>(v: &T) -> usize {
 }
 
 fn run_nd(queue: usize, kernel: usize, gsz: &[usize], dim: u32) -> Result<()> {
-    let rc = unsafe { clEnqueueNDRangeKernel(queue, kernel, dim, std::ptr::null(), gsz.as_ptr(), std::ptr::null(), 0, std::ptr::null(), std::ptr::null_mut()) };
+    let rc = unsafe {
+        clEnqueueNDRangeKernel(
+            queue,
+            kernel,
+            dim,
+            std::ptr::null(),
+            gsz.as_ptr(),
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        )
+    };
     if rc != CL_SUCCESS {
         return Err(err(rc, "clEnqueueNDRangeKernel"));
     }
@@ -171,7 +223,16 @@ impl Drop for KernelGuard {
     }
 }
 
-pub fn run_affine(ctx: usize, dev: usize, queue: usize, x: usize, out: usize, n: usize, mul: f32, add: f32) -> Result<()> {
+pub fn run_affine(
+    ctx: usize,
+    dev: usize,
+    queue: usize,
+    x: usize,
+    out: usize,
+    n: usize,
+    mul: f32,
+    add: f32,
+) -> Result<()> {
     let program = program_for(ctx, dev)?;
     let k = KernelGuard(create_kernel(program, "kaffine")?);
     let (n32, b0, b1) = (n as i32, x, out);
@@ -185,7 +246,15 @@ pub fn run_affine(ctx: usize, dev: usize, queue: usize, x: usize, out: usize, n:
     Ok(())
 }
 
-pub fn run_unary(ctx: usize, dev: usize, queue: usize, op: &str, x: usize, out: usize, n: usize) -> Result<()> {
+pub fn run_unary(
+    ctx: usize,
+    dev: usize,
+    queue: usize,
+    op: &str,
+    x: usize,
+    out: usize,
+    n: usize,
+) -> Result<()> {
     let program = program_for(ctx, dev)?;
     let kname = match op {
         "exp" => "kexp",
@@ -206,7 +275,16 @@ pub fn run_unary(ctx: usize, dev: usize, queue: usize, op: &str, x: usize, out: 
     Ok(())
 }
 
-pub fn run_binary(ctx: usize, dev: usize, queue: usize, op: &str, a: usize, b: usize, out: usize, n: usize) -> Result<()> {
+pub fn run_binary(
+    ctx: usize,
+    dev: usize,
+    queue: usize,
+    op: &str,
+    a: usize,
+    b: usize,
+    out: usize,
+    n: usize,
+) -> Result<()> {
     let program = program_for(ctx, dev)?;
     let kname = match op {
         "add" => "kadd",
@@ -232,7 +310,15 @@ pub fn run_binary(ctx: usize, dev: usize, queue: usize, op: &str, a: usize, b: u
 /// far below the ~450ms+ single dispatches that were marginal/flaky.
 const M_BAND: usize = 32;
 
-pub fn run_matmul(ctx: usize, dev: usize, queue: usize, a: usize, b: usize, out: usize, (m, n, _k): (usize, usize, usize)) -> Result<()> {
+pub fn run_matmul(
+    ctx: usize,
+    dev: usize,
+    queue: usize,
+    a: usize,
+    b: usize,
+    out: usize,
+    (m, n, _k): (usize, usize, usize),
+) -> Result<()> {
     let program = program_for(ctx, dev)?;
     let k = KernelGuard(create_kernel(program, "kmatmul")?);
     let (N, K, b0, b1, b2) = (n as i32, _k as i32, a, b, out);
@@ -262,8 +348,12 @@ pub fn native_enabled() -> bool {
     }
 }
 
-pub fn has_unary(name: &str) -> bool { matches!(name, "exp" | "log" | "sqrt" | "sqr" | "neg" | "recip") }
-pub fn has_binary(name: &str) -> bool { matches!(name, "add" | "sub" | "mul") }
+pub fn has_unary(name: &str) -> bool {
+    matches!(name, "exp" | "log" | "sqrt" | "sqr" | "neg" | "recip")
+}
+pub fn has_binary(name: &str) -> bool {
+    matches!(name, "add" | "sub" | "mul")
+}
 
 /// Count of native OpenCL kernels that actually executed (not silently fallen
 /// back). Used by the parity test to assert that native compute really ran rather

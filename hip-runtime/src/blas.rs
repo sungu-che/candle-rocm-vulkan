@@ -350,7 +350,10 @@ pub fn loaded_rocblas_path() -> Option<std::path::PathBuf> {
         fn GetModuleFileNameW(module: *mut c_void, filename: *mut u16, size: u32) -> u32;
     }
     for name in ["rocblas.dll", "librocblas.dll"] {
-        let wide: Vec<u16> = std::ffi::OsStr::new(name).encode_wide().chain(Some(0)).collect();
+        let wide: Vec<u16> = std::ffi::OsStr::new(name)
+            .encode_wide()
+            .chain(Some(0))
+            .collect();
         let module = unsafe { GetModuleHandleW(wide.as_ptr()) };
         if module.is_null() {
             continue;
@@ -358,7 +361,9 @@ pub fn loaded_rocblas_path() -> Option<std::path::PathBuf> {
         let mut buf = vec![0u16; 32768];
         let n = unsafe { GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) } as usize;
         if n > 0 && n < buf.len() {
-            return Some(std::path::PathBuf::from(std::ffi::OsString::from_wide(&buf[..n])));
+            return Some(std::path::PathBuf::from(std::ffi::OsString::from_wide(
+                &buf[..n],
+            )));
         }
     }
     None
@@ -395,7 +400,12 @@ pub fn tensile_library_dir() -> Option<std::path::PathBuf> {
     }
     let lib = loaded_rocblas_path()?;
     let base = lib.parent()?.to_path_buf();
-    for rel in ["../../Tensile/library", "library", "../rocblas/library", "../Tensile/library"] {
+    for rel in [
+        "../../Tensile/library",
+        "library",
+        "../rocblas/library",
+        "../Tensile/library",
+    ] {
         let p = base.join(rel);
         if p.is_dir() {
             return Some(p);

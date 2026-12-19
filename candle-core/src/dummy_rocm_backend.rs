@@ -340,4 +340,3 @@ impl crate::backend::BackendDevice for RocmDevice {
         Ok(())
     }
 }
-

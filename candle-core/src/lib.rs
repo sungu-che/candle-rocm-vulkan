@@ -59,32 +59,34 @@ pub mod cpu_backend;
 #[cfg(feature = "cuda")]
 pub mod cuda_backend;
 mod custom_op;
+pub mod decoder_ops;
+pub mod delta_rule;
 mod device;
 pub mod display;
 mod dtype;
 pub mod dummy_cuda_backend;
 pub mod dummy_dtype;
 mod dummy_metal_backend;
-#[cfg(not(feature = "rocm"))]
-pub mod dummy_rocm_backend;
-#[cfg(feature = "opencl")]
-pub mod opencl_backend;
 #[cfg(not(feature = "opencl"))]
 pub mod dummy_opencl_backend;
-#[cfg(feature = "vulkan")]
-pub mod vulkan_backend;
+#[cfg(not(feature = "rocm"))]
+pub mod dummy_rocm_backend;
 #[cfg(not(feature = "vulkan"))]
 pub mod dummy_vulkan_backend;
 pub mod error;
 mod indexer;
 pub mod layout;
+pub mod lm_head;
 #[cfg(feature = "metal")]
 pub mod metal_backend;
 #[cfg(feature = "mkl")]
 mod mkl;
 pub mod nditer;
+pub mod nlp_nms;
 pub mod npy;
 pub mod op;
+#[cfg(feature = "opencl")]
+pub mod opencl_backend;
 pub mod pickle;
 pub mod quantized;
 #[cfg(feature = "rocm")]
@@ -100,12 +102,10 @@ mod tensor;
 mod tensor_cat;
 pub mod test_utils;
 pub mod utils;
-pub mod decoder_ops;
-pub mod delta_rule;
-pub mod lm_head;
-pub mod nlp_nms;
-pub mod vis_ops;
 mod variable;
+pub mod vis_ops;
+#[cfg(feature = "vulkan")]
+pub mod vulkan_backend;
 
 #[cfg(feature = "cudnn")]
 pub use cuda_backend::cudnn;
@@ -117,8 +117,8 @@ pub use custom_op::{CustomOp1, CustomOp2, CustomOp3, InplaceOp1, InplaceOp2, Inp
 pub use device::{Device, DeviceLocation, NdArray};
 pub use dtype::{DType, DTypeParseError, FloatDType, IntDType, WithDType};
 pub use dummy_dtype::{F4, F6E2M3, F6E3M2, F8E8M0};
-pub use float8::F8E4M3;
 pub use error::{Context, Error, Result};
+pub use float8::F8E4M3;
 pub use indexer::{IndexOp, TensorIndexer};
 pub use layout::Layout;
 pub use nditer::NdIter;

@@ -688,32 +688,33 @@ pub struct ConcatKvCache {
 
 impl Clone for ConcatKvCache {
     fn clone(&self) -> Self {
-        let clone_buf = |buf: &Option<Tensor>, view: &Option<Tensor>| -> (Option<Tensor>, Option<Tensor>) {
-            let Some(b) = buf.as_ref() else {
-                return (None, None);
-            };
-            let new_buf = Tensor::zeros(b.dims(), b.dtype(), b.device())
-                .and_then(|nb| {
-                    let nb = nb.detach();
-                    if self.current_seq_len > 0 {
-                        if let Some(v) = view.as_ref() {
-                            nb.slice_set(&v.contiguous()?, self.dim, 0)?;
+        let clone_buf =
+            |buf: &Option<Tensor>, view: &Option<Tensor>| -> (Option<Tensor>, Option<Tensor>) {
+                let Some(b) = buf.as_ref() else {
+                    return (None, None);
+                };
+                let new_buf = Tensor::zeros(b.dims(), b.dtype(), b.device())
+                    .and_then(|nb| {
+                        let nb = nb.detach();
+                        if self.current_seq_len > 0 {
+                            if let Some(v) = view.as_ref() {
+                                nb.slice_set(&v.contiguous()?, self.dim, 0)?;
+                            }
                         }
-                    }
-                    Ok(nb)
-                })
-                .expect("ConcatKvCache::clone failed to deep-copy backing buffer");
-            let new_view = if self.current_seq_len > 0 {
-                Some(
-                    new_buf
-                        .narrow(self.dim, 0, self.current_seq_len)
-                        .expect("ConcatKvCache::clone narrow failed"),
-                )
-            } else {
-                None
+                        Ok(nb)
+                    })
+                    .expect("ConcatKvCache::clone failed to deep-copy backing buffer");
+                let new_view = if self.current_seq_len > 0 {
+                    Some(
+                        new_buf
+                            .narrow(self.dim, 0, self.current_seq_len)
+                            .expect("ConcatKvCache::clone narrow failed"),
+                    )
+                } else {
+                    None
+                };
+                (Some(new_buf), new_view)
             };
-            (Some(new_buf), new_view)
-        };
         let (k_buf, k) = clone_buf(&self.k_buf, &self.k);
         let (v_buf, v) = clone_buf(&self.v_buf, &self.v);
         Self {
@@ -1387,8 +1388,14 @@ mod clone_tests {
         // Branch A's previously returned views and cache contents must be unchanged!
         assert_eq!(out_ka.flatten_all()?.to_vec1::<f32>()?, snap_ka);
         assert_eq!(out_va.flatten_all()?.to_vec1::<f32>()?, snap_va);
-        assert_eq!(branch_a.k().unwrap().flatten_all()?.to_vec1::<f32>()?, snap_ka);
-        assert_eq!(branch_a.v().unwrap().flatten_all()?.to_vec1::<f32>()?, snap_va);
+        assert_eq!(
+            branch_a.k().unwrap().flatten_all()?.to_vec1::<f32>()?,
+            snap_ka
+        );
+        assert_eq!(
+            branch_a.v().unwrap().flatten_all()?.to_vec1::<f32>()?,
+            snap_va
+        );
         assert_ne!(out_kb.flatten_all()?.to_vec1::<f32>()?, snap_ka);
         assert_ne!(out_vb.flatten_all()?.to_vec1::<f32>()?, snap_va);
         assert_eq!(base.current_seq_len(), 3);
@@ -1415,7 +1422,10 @@ mod clone_tests {
         let view_b = branch_b.append(&kb, &vb)?;
 
         assert_eq!(view_a.flatten_all()?.to_vec1::<f32>()?, snap_a);
-        assert_eq!(branch_a.kv().unwrap().flatten_all()?.to_vec1::<f32>()?, snap_a);
+        assert_eq!(
+            branch_a.kv().unwrap().flatten_all()?.to_vec1::<f32>()?,
+            snap_a
+        );
         assert_ne!(view_b.flatten_all()?.to_vec1::<f32>()?, snap_a);
         assert_eq!(base.current_seq_len(), 2);
         Ok(())

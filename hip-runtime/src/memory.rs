@@ -65,7 +65,8 @@ impl<T: Copy> DeviceBuffer<T> {
                     // The cache holds memory the pool could hand out: give it back and retry.
                     unsafe { hip_runtime::hipGetLastError() };
                     release_cached(cache_device)?;
-                    code = unsafe { hip_runtime::hipMallocAsync(&mut ptr, cap, std::ptr::null_mut()) };
+                    code =
+                        unsafe { hip_runtime::hipMallocAsync(&mut ptr, cap, std::ptr::null_mut()) };
                 }
                 check_hip(code)?;
             }
@@ -99,14 +100,20 @@ impl<T: Copy> DeviceBuffer<T> {
 
     /// Overwrite the start of the buffer with `data`.
     pub fn copy_from_host(&mut self, data: &[T]) -> Result<()> {
-        assert!(data.len() <= self.len, "copy_from_host: source larger than buffer");
+        assert!(
+            data.len() <= self.len,
+            "copy_from_host: source larger than buffer"
+        );
         let bytes = std::mem::size_of_val(data);
         unsafe { memcpy_htod(self.ptr, data.as_ptr() as *const c_void, bytes) }
     }
 
     /// Copy the start of the buffer into `out`.
     pub fn copy_to_host(&self, out: &mut [T]) -> Result<()> {
-        assert!(out.len() <= self.len, "copy_to_host: destination larger than buffer");
+        assert!(
+            out.len() <= self.len,
+            "copy_to_host: destination larger than buffer"
+        );
         let bytes = std::mem::size_of_val(out);
         unsafe { memcpy_dtoh(out.as_mut_ptr() as *mut c_void, self.ptr, bytes) }
     }
@@ -240,7 +247,10 @@ fn cache_put(device: i32, class: usize, ptr: *mut c_void) -> bool {
     if limit == 0 || held + class > limit {
         return false;
     }
-    c.free.entry((device, class)).or_default().push(ptr as usize);
+    c.free
+        .entry((device, class))
+        .or_default()
+        .push(ptr as usize);
     c.bytes.insert(device, held + class);
     true
 }
@@ -330,7 +340,11 @@ pub fn release_cached_to(device: i32, keep_bytes: usize) -> Result<usize> {
 pub fn release_cached(device: i32) -> Result<()> {
     let ptrs: Vec<usize> = {
         let mut c = cache_lock();
-        let keys: Vec<(i32, usize)> = c.free.range((device, 0)..=(device, usize::MAX)).map(|(k, _)| *k).collect();
+        let keys: Vec<(i32, usize)> = c
+            .free
+            .range((device, 0)..=(device, usize::MAX))
+            .map(|(k, _)| *k)
+            .collect();
         let mut ptrs = Vec::new();
         for k in keys {
             if let Some(v) = c.free.remove(&k) {
@@ -425,7 +439,12 @@ pub unsafe fn memcpy_htod(dst: *mut c_void, src: *const c_void, bytes: usize) ->
     if bytes == 0 {
         return Ok(());
     }
-    check_hip(hip_runtime::hipMemcpy(dst, src, bytes, hipMemcpyKind::hipMemcpyHostToDevice))
+    check_hip(hip_runtime::hipMemcpy(
+        dst,
+        src,
+        bytes,
+        hipMemcpyKind::hipMemcpyHostToDevice,
+    ))
 }
 
 /// # Safety
@@ -434,7 +453,12 @@ pub unsafe fn memcpy_dtoh(dst: *mut c_void, src: *const c_void, bytes: usize) ->
     if bytes == 0 {
         return Ok(());
     }
-    check_hip(hip_runtime::hipMemcpy(dst, src, bytes, hipMemcpyKind::hipMemcpyDeviceToHost))
+    check_hip(hip_runtime::hipMemcpy(
+        dst,
+        src,
+        bytes,
+        hipMemcpyKind::hipMemcpyDeviceToHost,
+    ))
 }
 
 /// # Safety
@@ -443,7 +467,12 @@ pub unsafe fn memcpy_dtod(dst: *mut c_void, src: *const c_void, bytes: usize) ->
     if bytes == 0 {
         return Ok(());
     }
-    check_hip(hip_runtime::hipMemcpy(dst, src, bytes, hipMemcpyKind::hipMemcpyDeviceToDevice))
+    check_hip(hip_runtime::hipMemcpy(
+        dst,
+        src,
+        bytes,
+        hipMemcpyKind::hipMemcpyDeviceToDevice,
+    ))
 }
 
 /// # Safety

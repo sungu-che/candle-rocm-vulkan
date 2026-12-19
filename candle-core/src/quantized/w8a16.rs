@@ -176,7 +176,10 @@ fn cached_func(
     dev.get_or_compile_w8a16_func(key, || {
         let (name, inst) = build()?;
         let module = format!("candle_{name}");
-        let src = format!("{}\n{inst}\n", crate::accel::sources::strip_includes(SOURCE));
+        let src = format!(
+            "{}\n{inst}\n",
+            crate::accel::sources::strip_includes(SOURCE)
+        );
         Ok((name, module, src))
     })
 }
@@ -366,10 +369,7 @@ pub fn gate_up_silu_mv(
     let f = cached_func(dev, key, || {
         let (xs, xc) = elem_ctype(x.dtype())?;
         let name = format!("w8a16_gus{max_m}_{}_{xs}", d.sfx);
-        let inst = format!(
-            "W8A16_GATE_UP_SILU_KERNEL({name}, {}, {xc}, {max_m})",
-            d.ty
-        );
+        let inst = format!("W8A16_GATE_UP_SILU_KERNEL({name}, {}, {xc}, {max_m})", d.ty);
         Ok((name, inst))
     })?;
     let lc = LaunchConfig {
@@ -636,7 +636,9 @@ pub fn gemm_tiles_f32_out_ws(
         bail!("w8a16 gemm_tiles_f32_out_ws: expected F16/BF16 input, got {dtype:?}");
     }
     if rows == 0 || n == 0 || k == 0 || tile_rows == 0 {
-        bail!("w8a16 gemm_tiles_f32_out_ws: empty problem rows={rows} n={n} k={k} tile={tile_rows}");
+        bail!(
+            "w8a16 gemm_tiles_f32_out_ws: empty problem rows={rows} n={n} k={k} tile={tile_rows}"
+        );
     }
     let max = i32::MAX as usize;
     if rows > max || n > max || k > max {
@@ -1265,11 +1267,7 @@ pub fn nvfp_mv(
             } else {
                 b.arg(&base_p).arg(&rs_p);
             }
-            b.arg(&xv)
-                .arg(&mut out)
-                .arg(&k_i)
-                .arg(&n_i)
-                .arg(&rows_i);
+            b.arg(&xv).arg(&mut out).arg(&k_i).arg(&n_i).arg(&rows_i);
             unsafe { b.launch(lc) }.w()?;
             Ok(CudaStorage::wrap_cuda_slice(out, dev.clone()))
         }};
@@ -1336,11 +1334,7 @@ pub fn nvfp_tile16(
             } else {
                 b.arg(&base_p).arg(&rs_p);
             }
-            b.arg(&xv)
-                .arg(&mut out)
-                .arg(&k_i)
-                .arg(&n_i)
-                .arg(&rows_i);
+            b.arg(&xv).arg(&mut out).arg(&k_i).arg(&n_i).arg(&rows_i);
             unsafe { b.launch(lc) }.w()?;
             Ok(CudaStorage::wrap_cuda_slice(out, dev.clone()))
         }};
@@ -1418,11 +1412,7 @@ pub fn nvfp_gate_up_silu_mv(
             } else {
                 b.arg(&gp).arg(&rsg_p).arg(&up).arg(&rsu_p);
             }
-            b.arg(&xv)
-                .arg(&mut out)
-                .arg(&k_i)
-                .arg(&n_i)
-                .arg(&rows_i);
+            b.arg(&xv).arg(&mut out).arg(&k_i).arg(&n_i).arg(&rows_i);
             unsafe { b.launch(lc) }.w()?;
             Ok(CudaStorage::wrap_cuda_slice(out, dev.clone()))
         }};
@@ -1524,16 +1514,7 @@ pub fn nvfp_dq_rows(
             if nrows > 0 && k > 0 {
                 let (out_ptr, _go) = out.device_ptr_mut(&stream);
                 nvfp_dq_rows_into_ptr(
-                    dev,
-                    data,
-                    bscale_off,
-                    rscale_off,
-                    is_fp4,
-                    k,
-                    row0,
-                    nrows,
-                    out_dtype,
-                    out_ptr,
+                    dev, data, bscale_off, rscale_off, is_fp4, k, row0, nrows, out_dtype, out_ptr,
                 )?;
             }
             Ok(CudaStorage::wrap_cuda_slice(out, dev.clone()))
@@ -1559,7 +1540,9 @@ pub fn nvfp_dq(
     n: usize,
     out_dtype: DType,
 ) -> Result<CudaStorage> {
-    nvfp_dq_rows(dev, data, bscale_off, rscale_off, is_fp4, k, 0, n, out_dtype)
+    nvfp_dq_rows(
+        dev, data, bscale_off, rscale_off, is_fp4, k, 0, n, out_dtype,
+    )
 }
 
 #[cfg(test)]

@@ -27,8 +27,8 @@ impl CudaDevice {
             let (major, minor) = self.compute_cap();
             let attr = |a| self.device_attribute(a).unwrap_or(0);
             let sms = attr(A::CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT).max(1) as usize;
-            let smem = attr(A::CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_BLOCK_OPTIN)
-                .max(48 * 1024) as usize;
+            let smem = attr(A::CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_BLOCK_OPTIN).max(48 * 1024)
+                as usize;
             AccelProfile::cuda(major.max(0) as u32, minor.max(0) as u32, smem, sms)
         })
     }
@@ -159,12 +159,7 @@ unsafe impl cudarc::driver::DeviceRepr for PageTable {}
 /// kernel and the combine kernel have been queued on the device stream.
 type Parts<'a> = Option<(MutexGuard<'a, super::device::Workspaces>, u64, u64)>;
 
-fn alloc_parts<'a>(
-    dev: &'a CudaDevice,
-    splits: usize,
-    rows: usize,
-    d: usize,
-) -> Result<Parts<'a>> {
+fn alloc_parts<'a>(dev: &'a CudaDevice, splits: usize, rows: usize, d: usize) -> Result<Parts<'a>> {
     if splits <= 1 || rows == 0 || d == 0 {
         return Ok(None);
     }
@@ -253,14 +248,8 @@ impl CudaStorage {
         // row plans may pack the query heads of a kv head (fa_rowg*, same results)
         let (name, grid, smem, splits) = match plan {
             FaPlan::Row { .. } => {
-                let l = att::row_launch(
-                    geom,
-                    p,
-                    prof.compute_units,
-                    self.dtype(),
-                    k.dtype(),
-                    false,
-                )?;
+                let l =
+                    att::row_launch(geom, p, prof.compute_units, self.dtype(), k.dtype(), false)?;
                 (l.name, l.grid, l.shared_bytes, l.splits)
             }
             FaPlan::Tile { .. } => {
@@ -394,8 +383,7 @@ impl CudaStorage {
                 (name, grid, smem, splits)
             }
             FaPlan::Row { .. } => {
-                let l =
-                    att::row_launch(geom, p, prof.compute_units, self.dtype(), kv_dtype, true)?;
+                let l = att::row_launch(geom, p, prof.compute_units, self.dtype(), kv_dtype, true)?;
                 (l.name, l.grid, l.shared_bytes, l.splits)
             }
         };
@@ -587,11 +575,7 @@ impl CudaStorage {
                 .arg(&softcap)
                 .arg(&wl)
                 .arg(&wr);
-            let grid = (
-                max_q.div_ceil(br).max(1) as u32,
-                hq as u32,
-                batch as u32,
-            );
+            let grid = (max_q.div_ceil(br).max(1) as u32, hq as u32, batch as u32);
             // SAFETY: arguments match FA_TILE_BT_KERNEL.
             unsafe { b.launch(cfg(grid, smem)) }.w()?;
         }

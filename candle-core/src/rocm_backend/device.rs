@@ -198,7 +198,11 @@ fn pool_keep_bytes() -> u64 {
         .or_else(|_| std::env::var("CANDLE_GPU_POOL_KEEP_MB"));
     match v {
         Ok(v) if v.trim().eq_ignore_ascii_case("max") => u64::MAX,
-        Ok(v) => v.trim().parse::<u64>().unwrap_or(DEFAULT_MB).saturating_mul(1 << 20),
+        Ok(v) => v
+            .trim()
+            .parse::<u64>()
+            .unwrap_or(DEFAULT_MB)
+            .saturating_mul(1 << 20),
         Err(_) => DEFAULT_MB << 20,
     }
 }
@@ -358,7 +362,12 @@ impl RocmDevice {
         self.inner
             .accel
             .get_or_init(|| {
-                let arch = self.inner.arch.as_ref().map(|a| a.name.as_str()).unwrap_or("unknown");
+                let arch = self
+                    .inner
+                    .arch
+                    .as_ref()
+                    .map(|a| a.name.as_str())
+                    .unwrap_or("unknown");
                 let cus = self.inner.hip.compute_units().unwrap_or(0).max(1) as usize;
                 crate::accel::AccelProfile::rocm(arch, cus)
             })
@@ -377,7 +386,9 @@ impl RocmDevice {
 
     /// Overrides the GEMM implementation of this device (and of all its clones).
     pub fn set_gemm_backend(&self, backend: GemmBackend) {
-        self.inner.gemm_backend.store(backend.as_u8(), Ordering::Relaxed);
+        self.inner
+            .gemm_backend
+            .store(backend.as_u8(), Ordering::Relaxed);
     }
 
     /// HIP runtime version and track, GPU target, kernel targets and GEMM implementation.
@@ -482,14 +493,19 @@ impl RocmDevice {
     pub fn set_memory_pool_release_threshold(&self, bytes: u64) -> Result<()> {
         if self.inner.stream_ordered {
             self.set_current()?;
-            hip_runtime::memory::set_pool_release_threshold(self.inner.ordinal as i32, bytes).w()?;
+            hip_runtime::memory::set_pool_release_threshold(self.inner.ordinal as i32, bytes)
+                .w()?;
         }
         Ok(())
     }
 
     /// The shared copy stream of this device (see [`super::offload`]), created on first use.
     pub(crate) fn raw_copy_stream(&self) -> Result<Arc<super::offload::RawStream>> {
-        let mut slot = self.inner.copy_stream.lock().unwrap_or_else(|p| p.into_inner());
+        let mut slot = self
+            .inner
+            .copy_stream
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         if let Some(s) = slot.as_ref() {
             return Ok(s.clone());
         }
@@ -679,9 +695,9 @@ impl RocmDevice {
         let status = self.with_blas(|blas| Ok(unsafe { rocblas_gemm(blas, call) }))?;
         match status {
             Ok(()) => Ok(GemmOutcome::Done),
-            Err(HipError::RocblasError { code: code @ (2 | 14 | 15) })
-                if matches!(call.ty, GemmType::F32 | GemmType::F64) =>
-            {
+            Err(HipError::RocblasError {
+                code: code @ (2 | 14 | 15),
+            }) if matches!(call.ty, GemmType::F32 | GemmType::F64) => {
                 warn_once(&SWITCHED, || {
                     format!(
                         "rocBLAS cannot run {:?} GEMMs on this GPU (status {code}), using the HIP kernel instead",
@@ -800,7 +816,11 @@ impl RocmDevice {
             _ => {
                 return Err(crate::Error::UnsupportedDTypeForOp(
                     dtype,
-                    if normal { "rand_normal" } else { "rand_uniform" },
+                    if normal {
+                        "rand_normal"
+                    } else {
+                        "rand_uniform"
+                    },
                 )
                 .bt())
             }
@@ -834,7 +854,10 @@ impl BackendDevice for RocmDevice {
     }
 
     fn zeros_impl(&self, shape: &Shape, dtype: DType) -> Result<Self::Storage> {
-        if matches!(dtype, DType::F6E2M3 | DType::F6E3M2 | DType::F4 | DType::F8E8M0) {
+        if matches!(
+            dtype,
+            DType::F6E2M3 | DType::F6E3M2 | DType::F4 | DType::F8E8M0
+        ) {
             return Err(crate::Error::UnsupportedDTypeForOp(dtype, "zeros").bt());
         }
         let bytes = shape.elem_count() * elem_bytes(dtype);
@@ -872,7 +895,13 @@ impl BackendDevice for RocmDevice {
         RocmStorage::from_cpu(self, &cpu)
     }
 
-    fn rand_normal(&self, shape: &Shape, dtype: DType, mean: f64, std: f64) -> Result<Self::Storage> {
+    fn rand_normal(
+        &self,
+        shape: &Shape,
+        dtype: DType,
+        mean: f64,
+        std: f64,
+    ) -> Result<Self::Storage> {
         let cpu = match self.seeded_rand(shape, dtype, mean, std, true)? {
             Some(cpu) => cpu,
             None => CpuDevice.rand_normal(shape, dtype, mean, std)?,
@@ -911,16 +940,16 @@ unsafe fn rocblas_gemm(blas: &RocBlas, c: &GemmCall) -> std::result::Result<(), 
             c.transa, c.transb, c.m, c.n, c.k, 1.0, c.a, c.lda, c.b, c.ldb, 0.0, c.c, c.ldc,
         ),
         GemmType::F32 => blas.sgemm_strided_batched_raw(
-            c.transa, c.transb, c.m, c.n, c.k, 1.0, c.a, c.lda, c.stride_a, c.b, c.ldb, c.stride_b, 0.0, c.c,
-            c.ldc, c.stride_c, c.batch,
+            c.transa, c.transb, c.m, c.n, c.k, 1.0, c.a, c.lda, c.stride_a, c.b, c.ldb, c.stride_b,
+            0.0, c.c, c.ldc, c.stride_c, c.batch,
         ),
         GemmType::F64 => blas.dgemm_strided_batched_raw(
-            c.transa, c.transb, c.m, c.n, c.k, 1.0, c.a, c.lda, c.stride_a, c.b, c.ldb, c.stride_b, 0.0, c.c,
-            c.ldc, c.stride_c, c.batch,
+            c.transa, c.transb, c.m, c.n, c.k, 1.0, c.a, c.lda, c.stride_a, c.b, c.ldb, c.stride_b,
+            0.0, c.c, c.ldc, c.stride_c, c.batch,
         ),
         GemmType::F16 | GemmType::BF16 => blas.gemm_strided_batched_ex_raw(
-            c.ty, c.transa, c.transb, c.m, c.n, c.k, c.a, c.lda, c.stride_a, c.b, c.ldb, c.stride_b, c.c, c.ldc,
-            c.stride_c, c.batch,
+            c.ty, c.transa, c.transb, c.m, c.n, c.k, c.a, c.lda, c.stride_a, c.b, c.ldb,
+            c.stride_b, c.c, c.ldc, c.stride_c, c.batch,
         ),
     }
 }

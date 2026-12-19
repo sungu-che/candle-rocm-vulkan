@@ -84,7 +84,11 @@ impl HipVersion {
         let major = it.next()?.ok()?;
         let minor = it.next().and_then(|r| r.ok()).unwrap_or(0);
         let patch = it.next().and_then(|r| r.ok()).unwrap_or(0);
-        Some(Self { major, minor, patch })
+        Some(Self {
+            major,
+            minor,
+            patch,
+        })
     }
 
     pub fn track(&self) -> RocmTrack {
@@ -111,7 +115,10 @@ mod tests {
         assert_eq!((v.major, v.minor, v.patch), (7, 2, 26014));
         assert_eq!(v.track(), RocmTrack::Legacy);
         assert_eq!(HipVersion::from_raw(60_342_134).track(), RocmTrack::Legacy);
-        assert_eq!(HipVersion::parse("7.14.1").unwrap().track(), RocmTrack::Core);
+        assert_eq!(
+            HipVersion::parse("7.14.1").unwrap().track(),
+            RocmTrack::Core
+        );
         assert_eq!(HipVersion::parse("7.16").unwrap().to_string(), "7.16.0");
     }
 

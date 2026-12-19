@@ -118,8 +118,16 @@ extern "C" {
     pub fn hipFreeAsync(ptr: *mut c_void, stream: hipStream_t) -> hipError_t;
     pub fn hipDeviceGetDefaultMemPool(pool: *mut hipMemPool_t, device: c_int) -> hipError_t;
     pub fn hipMemPoolTrimTo(pool: hipMemPool_t, min_bytes_to_hold: usize) -> hipError_t;
-    pub fn hipMemPoolSetAttribute(pool: hipMemPool_t, attr: c_int, value: *mut c_void) -> hipError_t;
-    pub fn hipMemPoolGetAttribute(pool: hipMemPool_t, attr: c_int, value: *mut c_void) -> hipError_t;
+    pub fn hipMemPoolSetAttribute(
+        pool: hipMemPool_t,
+        attr: c_int,
+        value: *mut c_void,
+    ) -> hipError_t;
+    pub fn hipMemPoolGetAttribute(
+        pool: hipMemPool_t,
+        attr: c_int,
+        value: *mut c_void,
+    ) -> hipError_t;
     pub fn hipMemcpy(
         dst: *mut c_void,
         src: *const c_void,

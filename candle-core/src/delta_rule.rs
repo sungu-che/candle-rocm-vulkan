@@ -16,9 +16,9 @@
 
 #[cfg(any(feature = "cuda", feature = "rocm", feature = "vulkan"))]
 use crate::accel::delta::{self as gd, GdnScanArgs};
+use crate::{bail, DType, Device, Result, Tensor};
 #[cfg(any(feature = "cuda", feature = "rocm", feature = "vulkan"))]
 use crate::{op::BackpropOp, Storage};
-use crate::{bail, DType, Device, Result, Tensor};
 use rayon::prelude::*;
 
 pub use crate::accel::delta::GDN_MAX_HEAD_K_DIM;
@@ -54,7 +54,12 @@ pub struct GdnConfig {
 
 impl GdnConfig {
     /// Qwen3.5 defaults: conv width 4, L2-normalized q / k with eps 1e-6, grouped heads.
-    pub fn new(num_k_heads: usize, num_v_heads: usize, head_k_dim: usize, head_v_dim: usize) -> Self {
+    pub fn new(
+        num_k_heads: usize,
+        num_v_heads: usize,
+        head_k_dim: usize,
+        head_v_dim: usize,
+    ) -> Self {
         Self {
             num_k_heads,
             num_v_heads,
@@ -177,7 +182,10 @@ fn expect_dims(t: &Tensor, want: &[usize], what: &str) -> Result<()> {
 
 fn expect_device(t: &Tensor, dev: &Device, what: &str) -> Result<()> {
     if !t.device().same_device(dev) {
-        bail!("gated delta rule: {what} is on {:?}, expected {dev:?}", t.device().location())
+        bail!(
+            "gated delta rule: {what} is on {:?}, expected {dev:?}",
+            t.device().location()
+        )
     }
     Ok(())
 }
@@ -223,7 +231,12 @@ pub fn fused_gated_delta_rule(
     let dtype = mixed_qkv.dtype();
     float_dtype(dtype, "mixed_qkv")?;
     let dev = mixed_qkv.device().clone();
-    let (hv, dk, dv, k) = (cfg.num_v_heads, cfg.head_k_dim, cfg.head_v_dim, cfg.conv_kernel);
+    let (hv, dk, dv, k) = (
+        cfg.num_v_heads,
+        cfg.head_k_dim,
+        cfg.head_v_dim,
+        cfg.conv_kernel,
+    );
     let conv_weight = match conv_weight.rank() {
         2 => conv_weight.clone(),
         3 if conv_weight.dim(1)? == 1 => conv_weight.squeeze(1)?,
@@ -383,7 +396,11 @@ fn host_gated_delta_rule(inp: &GdnInputs, cfg: &GdnConfig) -> Result<GdnOutput> 
 /// `t` with a unit stride on its last dim; returns it with (offset, stride 0, stride 1).
 #[cfg(any(feature = "cuda", feature = "rocm", feature = "vulkan"))]
 fn rows_view(t: &Tensor) -> Result<(Tensor, [usize; 3])> {
-    let t = if t.stride()[2] == 1 { t.clone() } else { t.contiguous()? };
+    let t = if t.stride()[2] == 1 {
+        t.clone()
+    } else {
+        t.contiguous()?
+    };
     let off = t.layout().start_offset();
     let st = t.stride();
     let (s0, s1) = (st[0], st[1]);

@@ -297,8 +297,11 @@ pub(crate) fn load_pipeline_cache(
         use std::fmt::Write;
         let _ = write!(&mut uuid_hex, "{b:02x}");
     }
-    let path = vulkan_cache_dir()
-        .map(|d| d.join(format!("pipeline_{vendor_id:04x}_{device_id:04x}_{uuid_hex}.bin")));
+    let path = vulkan_cache_dir().map(|d| {
+        d.join(format!(
+            "pipeline_{vendor_id:04x}_{device_id:04x}_{uuid_hex}.bin"
+        ))
+    });
     let initial = path
         .as_ref()
         .and_then(|p| std::fs::read(p).ok())
@@ -542,9 +545,8 @@ impl Kernel {
         let info = [vk::ComputePipelineCreateInfo::default()
             .stage(stage)
             .layout(layout)];
-        let pipeline = match unsafe {
-            d.create_compute_pipelines(dev.ctx().pipeline_cache, &info, None)
-        } {
+        let pipeline =
+            match unsafe { d.create_compute_pipelines(dev.ctx().pipeline_cache, &info, None) } {
                 Ok(p) => p[0],
                 Err((_, e)) => {
                     unsafe {
@@ -746,10 +748,7 @@ fn begin_batch_locked(dev: &VulkanDevice, exec: &mut ExecState) -> Result<()> {
 /// `completed_epoch`, and extracts deferred buffers whose epoch has finished so the caller can
 /// recycle them *after* dropping `exec`. Always cleans up `recording` and `has_pending_gpu_work`
 /// even on submission/wait error, recording any failure as a sticky batch error.
-fn flush_locked(
-    dev: &VulkanDevice,
-    exec: &mut ExecState,
-) -> Result<Vec<super::PooledBuffer>> {
+fn flush_locked(dev: &VulkanDevice, exec: &mut ExecState) -> Result<Vec<super::PooledBuffer>> {
     let ctx = dev.ctx();
     if !exec.recording {
         ctx.has_pending_gpu_work.store(false, Ordering::Release);
@@ -1016,12 +1015,7 @@ fn spin_us() -> u64 {
     })
 }
 
-fn record_ops(
-    dev: &VulkanDevice,
-    ops: &[Op<'_>],
-    force_flush: bool,
-    est_flops: u64,
-) -> Result<()> {
+fn record_ops(dev: &VulkanDevice, ops: &[Op<'_>], force_flush: bool, est_flops: u64) -> Result<()> {
     let limits = dev.limits();
     let mut dispatches = 0u32;
     for op in ops {
@@ -1194,11 +1188,7 @@ pub(crate) fn run_ops(dev: &VulkanDevice, ops: &[Op<'_>]) -> Result<()> {
 }
 
 /// Records `ops` into the active command batch with a FLOPs hint for iGPU watchdog budgeting.
-pub(crate) fn run_ops_with_flops(
-    dev: &VulkanDevice,
-    ops: &[Op<'_>],
-    est_flops: u64,
-) -> Result<()> {
+pub(crate) fn run_ops_with_flops(dev: &VulkanDevice, ops: &[Op<'_>], est_flops: u64) -> Result<()> {
     record_ops(dev, ops, false, est_flops)
 }
 
@@ -1605,7 +1595,11 @@ pub(crate) fn to_dtype(
     }
     // Run on GPU when the tensor is large enough OR when pending GPU work is already batched
     // (avoids forcing a costly host flush just to cast F16/BF16 <-> F32 between GPU kernels).
-    let pending = src.device.ctx().has_pending_gpu_work.load(Ordering::Acquire);
+    let pending = src
+        .device
+        .ctx()
+        .has_pending_gpu_work
+        .load(Ordering::Acquire);
     if !pending && n < 4096 {
         return Ok(None);
     }
@@ -2371,18 +2365,22 @@ pub enum VulkanRopeKind {
 
 fn rope_source(kind: VulkanRopeKind) -> String {
     let base_calc = match kind {
-        VulkanRopeKind::Interleaved | VulkanRopeKind::Halves => r#"
+        VulkanRopeKind::Interleaved | VulkanRopeKind::Halves => {
+            r#"
         uint ti = rem % pc.t;
         rem /= pc.t;
         uint hi = rem % pc.h;
         uint bi = rem / pc.h;
-        uint base = ((bi * pc.h + hi) * pc.t + ti) * d;"#,
-        VulkanRopeKind::Thd => r#"
+        uint base = ((bi * pc.h + hi) * pc.t + ti) * d;"#
+        }
+        VulkanRopeKind::Thd => {
+            r#"
         uint hi = rem % pc.h;
         rem /= pc.h;
         uint ti = rem % pc.t;
         uint bi = rem / pc.t;
-        uint base = ((bi * pc.t + ti) * pc.h + hi) * d;"#,
+        uint base = ((bi * pc.t + ti) * pc.h + hi) * d;"#
+        }
     };
     let pair_calc = match kind {
         VulkanRopeKind::Interleaved => "uint i1 = base + 2u * di;\n        uint i2 = i1 + 1u;",
@@ -2462,11 +2460,7 @@ pub(crate) fn rope(
     if el == 0 {
         return Ok(Some(dev.alloc_buffer(0, DType::F32)?));
     }
-    if !fits_u32(span(l_src))
-        || !fits_u32(span(l_cos))
-        || !fits_u32(span(l_sin))
-        || !fits_u32(el)
-    {
+    if !fits_u32(span(l_src)) || !fits_u32(span(l_cos)) || !fits_u32(span(l_sin)) || !fits_u32(el) {
         return Ok(None);
     }
     let d2 = d / 2;
@@ -2492,7 +2486,13 @@ pub(crate) fn rope(
             .u(l_sin.start_offset())
             .u(cos_stride_b)
             .u(sin_stride_b);
-        run(dev, &k, &[src, cos, sin, &out], &push.0, groups_1d(dev, n_pairs))?;
+        run(
+            dev,
+            &k,
+            &[src, cos, sin, &out],
+            &push.0,
+            groups_1d(dev, n_pairs),
+        )?;
         Ok(out)
     })
 }

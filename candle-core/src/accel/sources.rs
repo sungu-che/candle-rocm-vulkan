@@ -87,9 +87,14 @@ pub fn flash_attn_instantiation(name: &str) -> Option<String> {
         if dm != dmax {
             return None;
         }
-        return Some(format!("FA_TILE_BT_KERNEL({name}, {t}, {t}, {br}, {bc}, {dmax})"));
+        return Some(format!(
+            "FA_TILE_BT_KERNEL({name}, {t}, {t}, {br}, {bc}, {dmax})"
+        ));
     }
-    for (prefix, mac) in [("fa_rowpg", "FA_ROWPG_KERNEL"), ("fa_rowg", "FA_ROWG_KERNEL")] {
+    for (prefix, mac) in [
+        ("fa_rowpg", "FA_ROWPG_KERNEL"),
+        ("fa_rowg", "FA_ROWG_KERNEL"),
+    ] {
         if let Some(rest) = name.strip_prefix(prefix) {
             let (g, rest) = rest.split_once('_')?;
             let g: usize = g.parse().ok().filter(|g| [2, 4, 8].contains(g))?;

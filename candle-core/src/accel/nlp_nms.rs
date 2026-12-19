@@ -101,9 +101,7 @@ pub fn bidir_dwconv1d_norm_cpu(
                     } else {
                         0.0f32
                     };
-                    acc += dw_weight[wb] * xl
-                        + dw_weight[wb + d] * xc
-                        + dw_weight[wb + 2 * d] * xr;
+                    acc += dw_weight[wb] * xl + dw_weight[wb + d] * xc + dw_weight[wb + 2 * d] * xr;
                 }
                 let g = local_gate.map_or(1.0f32, |lg| sigmoid_f32(lg[c]));
                 let r = xc + g * silu_f32(acc);
@@ -155,9 +153,7 @@ pub fn q8_sif_segpool_cpu(
         let mut weight_sum = 0.0f32;
         for &vid_u32 in &sub_ids[start..end] {
             let vid = vid_u32 as usize;
-            let sif = sif_weights
-                .filter(|_| vid < v)
-                .map_or(1.0f32, |sw| sw[vid]);
+            let sif = sif_weights.filter(|_| vid < v).map_or(1.0f32, |sw| sw[vid]);
             let mut gdot = 0.0f32;
             let mut tmp = vec![0.0f32; d];
             for c in 0..d {
@@ -194,8 +190,8 @@ pub fn q8_sif_segpool_cpu(
         }
         let og = if has_oov {
             let static_norm = sq_static.sqrt();
-            let (oov_frac, tag_dens) = word_feats
-                .map_or((0.0f32, 0.0f32), |wf| (wf[bw * 2], wf[bw * 2 + 1]));
+            let (oov_frac, tag_dens) =
+                word_feats.map_or((0.0f32, 0.0f32), |wf| (wf[bw * 2], wf[bw * 2 + 1]));
             sigmoid_f32(
                 gate_beta[0] * oov_frac
                     + gate_beta[1] * tag_dens

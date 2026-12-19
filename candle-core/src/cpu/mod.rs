@@ -451,7 +451,10 @@ mod x86_simd {
         while i + 16 <= n {
             let a0 = _mm256_loadu_ps(acc.add(i));
             let a1 = _mm256_loadu_ps(acc.add(i + 8));
-            _mm256_storeu_ps(acc.add(i), _mm256_fmadd_ps(_mm256_loadu_ps(v.add(i)), wv, a0));
+            _mm256_storeu_ps(
+                acc.add(i),
+                _mm256_fmadd_ps(_mm256_loadu_ps(v.add(i)), wv, a0),
+            );
             _mm256_storeu_ps(
                 acc.add(i + 8),
                 _mm256_fmadd_ps(_mm256_loadu_ps(v.add(i + 8)), wv, a1),
@@ -460,7 +463,10 @@ mod x86_simd {
         }
         if i + 8 <= n {
             let a0 = _mm256_loadu_ps(acc.add(i));
-            _mm256_storeu_ps(acc.add(i), _mm256_fmadd_ps(_mm256_loadu_ps(v.add(i)), wv, a0));
+            _mm256_storeu_ps(
+                acc.add(i),
+                _mm256_fmadd_ps(_mm256_loadu_ps(v.add(i)), wv, a0),
+            );
             i += 8;
         }
         while i < n {

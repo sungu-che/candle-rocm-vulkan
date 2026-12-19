@@ -51,8 +51,8 @@ const HEADERS: &[&str] = &[
 const LEGACY_DEFAULT_ARCHS: &[&str] = &["gfx1030", "gfx1100", "gfx1101", "gfx1102"];
 /// `core` (ROCm Core SDK 10.x): every Radeon and Ryzen target of ROCm 10.1.
 const CORE_DEFAULT_ARCHS: &[&str] = &[
-    "gfx1030", "gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1150", "gfx1151", "gfx1152", "gfx1153",
-    "gfx1200", "gfx1201",
+    "gfx1030", "gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1150", "gfx1151", "gfx1152",
+    "gfx1153", "gfx1200", "gfx1201",
 ];
 /// `CANDLE_ROCM_ARCHS=all`: every target of ROCm 10.1, Instinct included.
 const ALL_ARCHS: &[&str] = &[
@@ -126,7 +126,10 @@ fn rocm_track(root: Option<&Path>) -> &'static str {
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
-            let major = root.map(version_key).and_then(|v| v.first().copied()).unwrap_or(0);
+            let major = root
+                .map(version_key)
+                .and_then(|v| v.first().copied())
+                .unwrap_or(0);
             if name.starts_with("core") || major >= 10 {
                 "core"
             } else {
@@ -137,7 +140,8 @@ fn rocm_track(root: Option<&Path>) -> &'static str {
 }
 
 fn hip_version(root: &Path) -> Option<(u32, u32)> {
-    let text = std::fs::read_to_string(root.join("include").join("hip").join("hip_version.h")).ok()?;
+    let text =
+        std::fs::read_to_string(root.join("include").join("hip").join("hip_version.h")).ok()?;
     let (mut major, mut minor) = (None, None);
     for line in text.lines() {
         let mut it = line.split_whitespace();
@@ -233,7 +237,9 @@ fn split_archs(s: &str) -> Vec<String> {
 }
 
 fn parse_tool_output(text: &str, archs: &mut Vec<String>) {
-    for token in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == ':' || c == '+' || c == '-')) {
+    for token in
+        text.split(|c: char| !(c.is_ascii_alphanumeric() || c == ':' || c == '+' || c == '-'))
+    {
         let token = token.trim();
         if token.starts_with("gfx") && token != "gfx000" {
             let base = token.split(':').next().unwrap_or(token).to_string();
@@ -255,7 +261,12 @@ fn detect_archs(root: Option<&Path>) -> Vec<String> {
     };
     if let Some(root) = root {
         for dir in llvm_dirs(root) {
-            for n in ["amdgpu-arch", "offload-arch", "rocm_agent_enumerator", "hipInfo"] {
+            for n in [
+                "amdgpu-arch",
+                "offload-arch",
+                "rocm_agent_enumerator",
+                "hipInfo",
+            ] {
                 tools.push(dir.join(exe(n)));
             }
         }
@@ -294,7 +305,9 @@ fn detect_archs(root: Option<&Path>) -> Vec<String> {
 /// layout and a symlink in the Linux tarball of the ROCm Core SDK; the Windows tarball has no
 /// symlinks, there they are only in `lib/llvm`.
 fn device_lib_dir(root: &Path) -> Option<PathBuf> {
-    if std::env::var_os("HIP_DEVICE_LIB_PATH").is_some() || root.join("amdgcn").join("bitcode").is_dir() {
+    if std::env::var_os("HIP_DEVICE_LIB_PATH").is_some()
+        || root.join("amdgcn").join("bitcode").is_dir()
+    {
         return None;
     }
     let dir = root.join("lib").join("llvm").join("amdgcn").join("bitcode");
@@ -325,9 +338,19 @@ fn base_command(compiler: &Compiler, root: Option<&Path>) -> Command {
 
 /// Drops the targets that the compiler does not know (only for the built-in target lists, an
 /// older ROCm may predate some of them). A user supplied list is used as is.
-fn supported_archs(compiler: &Compiler, root: Option<&Path>, out_dir: &Path, archs: Vec<String>) -> Vec<String> {
+fn supported_archs(
+    compiler: &Compiler,
+    root: Option<&Path>,
+    out_dir: &Path,
+    archs: Vec<String>,
+) -> Vec<String> {
     let probe = out_dir.join("candle_arch_probe.hip");
-    if std::fs::write(&probe, "extern \"C\" __global__ void candle_arch_probe() {}\n").is_err() {
+    if std::fs::write(
+        &probe,
+        "extern \"C\" __global__ void candle_arch_probe() {}\n",
+    )
+    .is_err()
+    {
         return archs;
     }
     let mut archs = archs;
@@ -350,7 +373,8 @@ fn supported_archs(compiler: &Compiler, root: Option<&Path>, out_dir: &Path, arc
                 stderr.lines().any(|l| {
                     let l = l.to_ascii_lowercase();
                     (l.contains("unsupported") || l.contains("invalid") || l.contains("unknown"))
-                        && l.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == a.as_str())
+                        && l.split(|c: char| !c.is_ascii_alphanumeric())
+                            .any(|w| w == a.as_str())
                 })
             })
             .cloned()
@@ -377,7 +401,9 @@ fn is_loadable_image(path: &Path) -> bool {
     let Ok(bytes) = std::fs::read(path) else {
         return false;
     };
-    bytes.starts_with(b"__CLANG_OFFLOAD_BUNDLE__") || bytes.starts_with(b"CCOB") || bytes.starts_with(b"\x7fELF")
+    bytes.starts_with(b"__CLANG_OFFLOAD_BUNDLE__")
+        || bytes.starts_with(b"CCOB")
+        || bytes.starts_with(b"\x7fELF")
 }
 
 fn main() {
@@ -413,7 +439,10 @@ fn main() {
         }
     }
     for k in kernels.iter() {
-        println!("cargo:rerun-if-changed={}", kernel_dir.join(format!("{k}.hip")).display());
+        println!(
+            "cargo:rerun-if-changed={}",
+            kernel_dir.join(format!("{k}.hip")).display()
+        );
     }
 
     let root = rocm_root();
@@ -421,7 +450,11 @@ fn main() {
     let hip_version = std::env::var("DEP_AMDHIP64_HIP_VERSION")
         .ok()
         .filter(|v| !v.is_empty())
-        .or_else(|| root.as_deref().and_then(hip_version).map(|(a, b)| format!("{a}.{b}")))
+        .or_else(|| {
+            root.as_deref()
+                .and_then(hip_version)
+                .map(|(a, b)| format!("{a}.{b}"))
+        })
         .unwrap_or_else(|| "unknown".to_string());
     println!("cargo:rustc-env=CANDLE_ROCM_TRACK={track}");
     println!("cargo:rustc-env=CANDLE_ROCM_BUILD_HIP_VERSION={hip_version}");
@@ -450,7 +483,11 @@ fn main() {
     let requested = std::env::var("CANDLE_ROCM_ARCHS")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .or_else(|| std::env::var("HIP_ARCH").ok().filter(|s| !s.trim().is_empty()))
+        .or_else(|| {
+            std::env::var("HIP_ARCH")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        })
         .unwrap_or_default();
     let keyword = requested.trim().to_ascii_lowercase();
     let mut archs: Vec<String> = Vec::new();
@@ -505,73 +542,78 @@ fn main() {
     // for `isgreater`/`isless` that conflict with ROCm 7.2's `__clang_hip_cmath.h`. If
     // `VCToolsInstallDir` is not explicitly set and an earlier 14.4x MSVC toolset is installed
     // alongside 14.5x, fall back to it automatically when the first compile hits that conflict.
-    let windows_msvc144_dir: Option<PathBuf> = if cfg!(windows) && std::env::var_os("VCToolsInstallDir").is_none() {
-        let mut found = None;
-        for edition in ["Community", "Professional", "Enterprise", "BuildTools"] {
-            let root = PathBuf::from(format!(
-                r"C:\Program Files\Microsoft Visual Studio\2022\{edition}\VC\Tools\MSVC"
-            ));
-            if let Ok(entries) = std::fs::read_dir(&root) {
-                let mut v144: Vec<PathBuf> = entries
-                    .filter_map(|e| e.ok().map(|e| e.path()))
-                    .filter(|p| {
-                        p.file_name()
-                            .and_then(|n| n.to_str())
-                            .map(|s| s.starts_with("14.4"))
-                            .unwrap_or(false)
-                    })
-                    .collect();
-                v144.sort();
-                if let Some(p) = v144.pop() {
-                    found = Some(p);
-                    break;
+    let windows_msvc144_dir: Option<PathBuf> =
+        if cfg!(windows) && std::env::var_os("VCToolsInstallDir").is_none() {
+            let mut found = None;
+            for edition in ["Community", "Professional", "Enterprise", "BuildTools"] {
+                let root = PathBuf::from(format!(
+                    r"C:\Program Files\Microsoft Visual Studio\2022\{edition}\VC\Tools\MSVC"
+                ));
+                if let Ok(entries) = std::fs::read_dir(&root) {
+                    let mut v144: Vec<PathBuf> = entries
+                        .filter_map(|e| e.ok().map(|e| e.path()))
+                        .filter(|p| {
+                            p.file_name()
+                                .and_then(|n| n.to_str())
+                                .map(|s| s.starts_with("14.4"))
+                                .unwrap_or(false)
+                        })
+                        .collect();
+                    v144.sort();
+                    if let Some(p) = v144.pop() {
+                        found = Some(p);
+                        break;
+                    }
                 }
             }
-        }
-        found
-    } else {
-        None
-    };
+            found
+        } else {
+            None
+        };
 
-    let compile = |k: &str, legacy_driver: bool, vc_override: Option<&Path>| -> Result<(), String> {
-        let src = kernel_dir.join(format!("{k}.hip"));
-        let out = out_dir.join(format!("{k}.co"));
-        let mut cmd = base_command(&compiler, root.as_deref());
-        if let Some(vc) = vc_override {
-            let mut s = vc.as_os_str().to_os_string();
-            s.push("\\");
-            cmd.env("VCToolsInstallDir", s);
-        }
-        for a in archs.iter() {
-            cmd.arg(format!("--offload-arch={a}"));
-        }
-        if legacy_driver {
-            cmd.arg("--no-offload-new-driver");
-        }
-        cmd.arg("-O3")
-            .arg("-std=c++17")
-            .arg("-I")
-            .arg(&kernel_dir)
-            .args(extra_flags.iter())
-            .arg("-o")
-            .arg(&out)
-            .arg(&src);
-        match cmd.output() {
-            Ok(o) if o.status.success() => {
-                if is_loadable_image(&out) {
-                    Ok(())
-                } else {
-                    Err(format!("{} is not an offload bundle or code object", out.display()))
-                }
+    let compile =
+        |k: &str, legacy_driver: bool, vc_override: Option<&Path>| -> Result<(), String> {
+            let src = kernel_dir.join(format!("{k}.hip"));
+            let out = out_dir.join(format!("{k}.co"));
+            let mut cmd = base_command(&compiler, root.as_deref());
+            if let Some(vc) = vc_override {
+                let mut s = vc.as_os_str().to_os_string();
+                s.push("\\");
+                cmd.env("VCToolsInstallDir", s);
             }
-            Ok(o) => Err(format!(
-                "{}\n{}",
-                String::from_utf8_lossy(&o.stdout),
-                String::from_utf8_lossy(&o.stderr)
-            )),
-            Err(e) => Err(e.to_string()),
-        }
-    };
+            for a in archs.iter() {
+                cmd.arg(format!("--offload-arch={a}"));
+            }
+            if legacy_driver {
+                cmd.arg("--no-offload-new-driver");
+            }
+            cmd.arg("-O3")
+                .arg("-std=c++17")
+                .arg("-I")
+                .arg(&kernel_dir)
+                .args(extra_flags.iter())
+                .arg("-o")
+                .arg(&out)
+                .arg(&src);
+            match cmd.output() {
+                Ok(o) if o.status.success() => {
+                    if is_loadable_image(&out) {
+                        Ok(())
+                    } else {
+                        Err(format!(
+                            "{} is not an offload bundle or code object",
+                            out.display()
+                        ))
+                    }
+                }
+                Ok(o) => Err(format!(
+                    "{}\n{}",
+                    String::from_utf8_lossy(&o.stdout),
+                    String::from_utf8_lossy(&o.stderr)
+                )),
+                Err(e) => Err(e.to_string()),
+            }
+        };
 
     let results: Vec<(String, Result<(), String>)> = std::thread::scope(|scope| {
         let handles: Vec<_> = kernels

@@ -101,14 +101,18 @@ fn gen(cs: &Case, seed: u64) -> Data {
         mixed: r.normals(cs.b * cs.t * c, cs.x_scale),
         conv_w: r.normals(c * cs.k, 0.4),
         conv_b: cs.bias.then(|| r.normals(c, 0.1)),
-        conv_state: cs.state.then(|| r.normals(cs.b * c * (cs.k - 1), cs.x_scale)),
+        conv_state: cs
+            .state
+            .then(|| r.normals(cs.b * c * (cs.k - 1), cs.x_scale)),
         a: r.normals(cs.b * cs.t * cs.hv, 1.0),
         b: r.normals(cs.b * cs.t * cs.hv, 1.0),
         neg_a: (0..cs.hv)
             .map(|_| -((r.uniform() * 2.0 - 1.0).exp()) as f32)
             .collect(),
         dt_bias: r.normals(cs.hv, 0.5),
-        state: cs.state.then(|| r.normals(cs.b * cs.hv * cs.dk * cs.dv, 0.1)),
+        state: cs
+            .state
+            .then(|| r.normals(cs.b * cs.hv * cs.dk * cs.dv, 0.1)),
     }
 }
 
@@ -289,7 +293,10 @@ fn gpu() -> Option<Device> {
     }
     // Metal: native scan kernel (after its self-check); Vulkan with host-shared memory: the CPU
     // kernel on the device tensors.
-    for d in [Device::new_metal(0), Device::new_vulkan(0)].into_iter().flatten() {
+    for d in [Device::new_metal(0), Device::new_vulkan(0)]
+        .into_iter()
+        .flatten()
+    {
         if fused_gdn_supported(&d) {
             return Some(d);
         }
@@ -390,7 +397,10 @@ fn half_inputs() -> Result<()> {
                     "{dtype:?} {:?} case {i}: vs f32 out {eo:.2e} state {es:.2e}; vs cpu same dtype out {po:.2e} state {ps:.2e}",
                     dev.location()
                 );
-                assert!(eo <= 1e-2 && es <= 1e-2, "{dtype:?} case {i}: {eo:.3e} {es:.3e}");
+                assert!(
+                    eo <= 1e-2 && es <= 1e-2,
+                    "{dtype:?} case {i}: {eo:.3e} {es:.3e}"
+                );
                 let tol_out = if dtype == DType::BF16 { 1e-2 } else { 2e-3 };
                 assert!(po <= tol_out, "{dtype:?} case {i}: out vs cpu {po:.3e}");
                 assert!(ps <= 2e-5, "{dtype:?} case {i}: state vs cpu {ps:.3e}");
@@ -433,7 +443,10 @@ fn decode_chaining() -> Result<()> {
             }
             let eo = rel32(&outs, &host(&full.out)?);
             let es = rel32(&state, &host(&full.recurrent_state)?);
-            println!("{:?} {dtype:?} chaining: out {eo:.2e} state {es:.2e}", dev.location());
+            println!(
+                "{:?} {dtype:?} chaining: out {eo:.2e} state {es:.2e}",
+                dev.location()
+            );
             assert!(eo <= 1e-6 && es <= 1e-6, "chaining {eo:.3e} {es:.3e}");
             assert_eq!(conv_state, host(&full.conv_state)?);
         }
@@ -459,7 +472,12 @@ fn strided_inputs() -> Result<()> {
         let b = tensor(&d.b, &[cs.b, cs.t, cs.hv], DType::F32, dev)?;
         let ab = Tensor::cat(&[&b, &a], 2)?;
         let w = tensor(&d.conv_w, &[c, 1, cs.k], DType::F32, dev)?;
-        let cst = tensor(d.conv_state.as_ref().unwrap(), &[cs.b, c, cs.k - 1], DType::F32, dev)?;
+        let cst = tensor(
+            d.conv_state.as_ref().unwrap(),
+            &[cs.b, c, cs.k - 1],
+            DType::F32,
+            dev,
+        )?;
         let st = tensor(
             d.state.as_ref().unwrap(),
             &[cs.b, cs.hv, cs.dk, cs.dv],
@@ -502,7 +520,10 @@ fn strided_inputs() -> Result<()> {
         d_bf.conv_state = Some(host(&cst.to_dtype(DType::BF16)?)?);
         let r = reference(&cs, &d_bf);
         let es = rel(&host(&o_bf.recurrent_state)?, &r.state);
-        println!("{:?} bf16 mixed + f32 gates: state {es:.2e}", dev.location());
+        println!(
+            "{:?} bf16 mixed + f32 gates: state {es:.2e}",
+            dev.location()
+        );
         assert!(es <= 2e-5, "bf16 mixed / f32 gates: {es:.3e}");
     }
     Ok(())
@@ -537,7 +558,11 @@ fn gnorm_reference(x: &[f32], z: &[f32], w: &[f32], d: usize, eps: f64) -> Vec<f
 fn gated_rms_norm() -> Result<()> {
     let devs: Vec<Device> = std::iter::once(Device::Cpu).chain(gpu()).collect();
     let mut r = Rng(5);
-    for (shape, d) in [(vec![3usize, 7, 128], 128usize), (vec![5, 96], 96), (vec![2, 33], 33)] {
+    for (shape, d) in [
+        (vec![3usize, 7, 128], 128usize),
+        (vec![5, 96], 96),
+        (vec![2, 33], 33),
+    ] {
         let n: usize = shape.iter().product();
         let x = r.normals(n, 1.0);
         let z = r.normals(n, 1.5);
@@ -593,7 +618,9 @@ fn transformers_fixtures() -> Result<()> {
             .into_iter()
             .map(|v| v as usize)
             .collect();
-        let (bsz, tl, hk, hv, dk, dv, k) = (dims[0], dims[1], dims[2], dims[3], dims[4], dims[5], dims[6]);
+        let (bsz, tl, hk, hv, dk, dv, k) = (
+            dims[0], dims[1], dims[2], dims[3], dims[4], dims[5], dims[6],
+        );
         let mut cfg = GdnConfig::new(hk, hv, dk, dv);
         cfg.conv_kernel = k;
         let truth_out = host(&t["out_f64"])?;
@@ -833,7 +860,11 @@ fn host_emulated_kernels() -> Result<()> {
             let tol_out = if dtype == DType::F32 { 2e-6 } else { 1e-2 };
             assert!(eo <= tol_out, "host emu case {i} {dtype:?}: out {eo:.3e}");
             assert!(es <= 2e-6, "host emu case {i} {dtype:?}: state {es:.3e}");
-            assert_eq!(o.get_f32("cs_out"), host(&cpu.conv_state)?, "host emu case {i} conv state");
+            assert_eq!(
+                o.get_f32("cs_out"),
+                host(&cpu.conv_state)?,
+                "host emu case {i} conv state"
+            );
         }
     }
     let mut r = Rng(9);
@@ -919,7 +950,12 @@ fn bench_gdn_qwen35() -> Result<()> {
                     let b = tensor(&d.b, &[1, t, hv], dtype, &dev)?;
                     let na = tensor(&d.neg_a, &[hv], DType::F32, &dev)?;
                     let dtb = tensor(&d.dt_bias, &[hv], DType::F32, &dev)?;
-                    let st = tensor(d.state.as_ref().unwrap(), &[1, hv, 128, 128], DType::F32, &dev)?;
+                    let st = tensor(
+                        d.state.as_ref().unwrap(),
+                        &[1, hv, 128, 128],
+                        DType::F32,
+                        &dev,
+                    )?;
                     let cfg = cs.cfg();
                     let us = time_us(&dev, iters, 5, &|| {
                         fused_gated_delta_rule(
@@ -949,11 +985,15 @@ fn bench_gdn_qwen35() -> Result<()> {
         let x = Tensor::randn(0f32, 1f32, (2048 * 32, 128), &dev)?.to_dtype(dtype)?;
         let z = Tensor::randn(0f32, 1f32, (2048 * 32, 128), &dev)?.to_dtype(dtype)?;
         let w = Tensor::ones(128, DType::F32, &dev)?;
-        let us = time_us(&dev, 10, 5, &|| fused_gated_rms_norm(&x, &z, &w, 1e-6).map(|_| ()))?;
+        let us = time_us(&dev, 10, 5, &|| {
+            fused_gated_rms_norm(&x, &z, &w, 1e-6).map(|_| ())
+        })?;
         println!("gated rms norm {dtype:?} [65536, 128]: {us:.1} us");
         let x1 = x.narrow(0, 0, 32)?;
         let z1 = z.narrow(0, 0, 32)?;
-        let us = time_us(&dev, 200, 5, &|| fused_gated_rms_norm(&x1, &z1, &w, 1e-6).map(|_| ()))?;
+        let us = time_us(&dev, 200, 5, &|| {
+            fused_gated_rms_norm(&x1, &z1, &w, 1e-6).map(|_| ())
+        })?;
         println!("gated rms norm {dtype:?} [32, 128] (decode): {us:.1} us");
     }
     Ok(())

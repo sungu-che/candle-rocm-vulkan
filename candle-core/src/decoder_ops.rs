@@ -286,9 +286,8 @@ fn res_rmsnorm_dispatch(
                 plus_one,
                 write_residual,
             )?;
-            let r_t = r_st.map(|s| {
-                from_storage(Storage::Cuda(s), dims.clone(), BackpropOp::none(), false)
-            });
+            let r_t = r_st
+                .map(|s| from_storage(Storage::Cuda(s), dims.clone(), BackpropOp::none(), false));
             let y_t = from_storage(Storage::Cuda(y_st), dims, BackpropOp::none(), false);
             Ok((r_t, y_t))
         }
@@ -318,9 +317,8 @@ fn res_rmsnorm_dispatch(
                 plus_one,
                 write_residual,
             )?;
-            let r_t = r_st.map(|s| {
-                from_storage(Storage::Rocm(s), dims.clone(), BackpropOp::none(), false)
-            });
+            let r_t = r_st
+                .map(|s| from_storage(Storage::Rocm(s), dims.clone(), BackpropOp::none(), false));
             let y_t = from_storage(Storage::Rocm(y_st), dims, BackpropOp::none(), false);
             Ok((r_t, y_t))
         }
@@ -358,9 +356,8 @@ fn res_rmsnorm_dispatch(
                 plus_one,
                 write_residual,
             )?;
-            let r_t = r_st.map(|s| {
-                from_storage(Storage::Vulkan(s), dims.clone(), BackpropOp::none(), false)
-            });
+            let r_t = r_st
+                .map(|s| from_storage(Storage::Vulkan(s), dims.clone(), BackpropOp::none(), false));
             let y_t = from_storage(Storage::Vulkan(y_st), dims, BackpropOp::none(), false);
             Ok((r_t, y_t))
         }
@@ -546,7 +543,9 @@ fn validate_head_4d(
     let dims = l.dims();
     let strides = l.stride();
     if dims.len() != 4 || strides[3] != 1 {
-        bail!("{name}: expected 4D tensor with contiguous last dim, got {dims:?} stride {strides:?}");
+        bail!(
+            "{name}: expected 4D tensor with contiguous last dim, got {dims:?} stride {strides:?}"
+        );
     }
     let (b, h, seq, d, st) = match layout {
         HeadLayout::Bshd => (
@@ -659,13 +658,18 @@ pub fn rope_kv_write(
     if bk != b || bv != b || tk != t || tv != t || dk != d || dv != d || hkv_v != hkv {
         bail!("rope_kv_write: Q/K/V shape mismatch");
     }
-    if k_c.dtype() != dtype || v_c.dtype() != dtype || k_cache.dtype() != dtype || v_cache.dtype() != dtype {
+    if k_c.dtype() != dtype
+        || v_c.dtype() != dtype
+        || k_cache.dtype() != dtype
+        || v_cache.dtype() != dtype
+    {
         bail!("rope_kv_write: Q, K, V, k_cache, v_cache must all share dtype {dtype:?}");
     }
     if k_cache.shares_storage(v_cache) {
         bail!("rope_kv_write: k_cache and v_cache must not alias");
     }
-    if k_cache.shares_storage(&k_c) || v_cache.shares_storage(&v_c) || k_cache.shares_storage(&q_c) {
+    if k_cache.shares_storage(&k_c) || v_cache.shares_storage(&v_c) || k_cache.shares_storage(&q_c)
+    {
         bail!("rope_kv_write: cache buffers must not alias inputs");
     }
 
@@ -675,8 +679,14 @@ pub fn rope_kv_write(
         bail!("rope_kv_write: k_cache and v_cache layouts must match");
     }
 
-    let cos_f32 = cos_tab.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?;
-    let sin_f32 = sin_tab.to_device(&dev)?.to_dtype(DType::F32)?.contiguous()?;
+    let cos_f32 = cos_tab
+        .to_device(&dev)?
+        .to_dtype(DType::F32)?
+        .contiguous()?;
+    let sin_f32 = sin_tab
+        .to_device(&dev)?
+        .to_dtype(DType::F32)?
+        .contiguous()?;
     if cos_f32.dims() != sin_f32.dims() {
         bail!("rope_kv_write: cos and sin shapes must match");
     }
@@ -770,15 +780,7 @@ pub fn rope_kv_write(
                 Storage::Cuda(sin_c),
                 Storage::Cuda(kc_mut),
                 Storage::Cuda(vc_mut),
-            ) = (
-                &*qs,
-                &*ks,
-                &*vs,
-                &*cs,
-                &*ss,
-                &mut *kc_s,
-                &mut *vc_s,
-            )
+            ) = (&*qs, &*ks, &*vs, &*cs, &*ss, &mut *kc_s, &mut *vc_s)
             else {
                 unreachable!()
             };
@@ -819,15 +821,7 @@ pub fn rope_kv_write(
                 Storage::Rocm(sin_r),
                 Storage::Rocm(kc_mut),
                 Storage::Rocm(vc_mut),
-            ) = (
-                &*qs,
-                &*ks,
-                &*vs,
-                &*cs,
-                &*ss,
-                &mut *kc_s,
-                &mut *vc_s,
-            )
+            ) = (&*qs, &*ks, &*vs, &*cs, &*ss, &mut *kc_s, &mut *vc_s)
             else {
                 unreachable!()
             };
@@ -878,15 +872,7 @@ pub fn rope_kv_write(
                 Storage::Vulkan(sin_v),
                 Storage::Vulkan(kc_mut),
                 Storage::Vulkan(vc_mut),
-            ) = (
-                &*qs,
-                &*ks,
-                &*vs,
-                &*cs,
-                &*ss,
-                &mut *kc_s,
-                &mut *vc_s,
-            )
+            ) = (&*qs, &*ks, &*vs, &*cs, &*ss, &mut *kc_s, &mut *vc_s)
             else {
                 unreachable!()
             };
@@ -939,8 +925,14 @@ pub fn rope_kv_write(
                 Some(w) => Some(w.to_device(&Device::Cpu)?.to_vec1::<f32>()?),
                 None => None,
             };
-            let cos_v = cos_f32.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
-            let sin_v = sin_f32.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
+            let cos_v = cos_f32
+                .to_device(&Device::Cpu)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
+            let sin_v = sin_f32
+                .to_device(&Device::Cpu)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
 
             let mut q_out_v = vec![0f32; b * t * hq * d];
             // Write into compact [B, Hkv, T, D] slices and scatter into k_cache/v_cache
@@ -1062,7 +1054,9 @@ pub fn residual_rmsnorm_hadamard_fp8(
                 write_residual,
             )?;
             Ok((
-                r_opt.map(|s| from_storage(Storage::Cuda(s), dims.clone(), BackpropOp::none(), false)),
+                r_opt.map(|s| {
+                    from_storage(Storage::Cuda(s), dims.clone(), BackpropOp::none(), false)
+                }),
                 from_storage(Storage::Cuda(fp8_s), dims, BackpropOp::none(), false),
                 from_storage(Storage::Cuda(sc_s), scale_dims, BackpropOp::none(), false),
             ))
@@ -1091,7 +1085,9 @@ pub fn residual_rmsnorm_hadamard_fp8(
                 write_residual,
             )?;
             Ok((
-                r_opt.map(|s| from_storage(Storage::Rocm(s), dims.clone(), BackpropOp::none(), false)),
+                r_opt.map(|s| {
+                    from_storage(Storage::Rocm(s), dims.clone(), BackpropOp::none(), false)
+                }),
                 from_storage(Storage::Rocm(fp8_s), dims, BackpropOp::none(), false),
                 from_storage(Storage::Rocm(sc_s), scale_dims, BackpropOp::none(), false),
             ))
@@ -1115,10 +1111,8 @@ pub fn residual_rmsnorm_hadamard_fp8(
             let (r_vec, y_vec) =
                 dop::cpu_res_rmsnorm_f32(&xv, dv.as_deref(), &wv, rows, d, eps, plus_one);
             let (codes, scales) = dop::hadamard32_quant_fp8_cpu(&y_vec);
-            let fp8_vals: Vec<float8::F8E4M3> = codes
-                .into_iter()
-                .map(float8::F8E4M3::from_bits)
-                .collect();
+            let fp8_vals: Vec<float8::F8E4M3> =
+                codes.into_iter().map(float8::F8E4M3::from_bits).collect();
             let r_t = if write_residual {
                 Some(
                     Tensor::from_vec(r_vec, dims.as_slice(), &Device::Cpu)?
@@ -1128,8 +1122,10 @@ pub fn residual_rmsnorm_hadamard_fp8(
             } else {
                 None
             };
-            let fp8_t = Tensor::from_vec(fp8_vals, dims.as_slice(), &Device::Cpu)?.to_device(&dev)?;
-            let sc_t = Tensor::from_vec(scales, scale_dims.as_slice(), &Device::Cpu)?.to_device(&dev)?;
+            let fp8_t =
+                Tensor::from_vec(fp8_vals, dims.as_slice(), &Device::Cpu)?.to_device(&dev)?;
+            let sc_t =
+                Tensor::from_vec(scales, scale_dims.as_slice(), &Device::Cpu)?.to_device(&dev)?;
             Ok((r_t, fp8_t, sc_t))
         }
     }
@@ -1229,12 +1225,12 @@ pub fn silu_mul_hadamard_fp8(gate: &Tensor, up: &Tensor) -> Result<(Tensor, Tens
                 .to_vec1::<f32>()?;
             let y_vec = dop::cpu_silu_mul_f32(&gv, inter_dim, &uv, inter_dim, rows, inter_dim);
             let (codes, scales) = dop::hadamard32_quant_fp8_cpu(&y_vec);
-            let fp8_vals: Vec<float8::F8E4M3> = codes
-                .into_iter()
-                .map(float8::F8E4M3::from_bits)
-                .collect();
-            let fp8_t = Tensor::from_vec(fp8_vals, dims.as_slice(), &Device::Cpu)?.to_device(&dev)?;
-            let sc_t = Tensor::from_vec(scales, scale_dims.as_slice(), &Device::Cpu)?.to_device(&dev)?;
+            let fp8_vals: Vec<float8::F8E4M3> =
+                codes.into_iter().map(float8::F8E4M3::from_bits).collect();
+            let fp8_t =
+                Tensor::from_vec(fp8_vals, dims.as_slice(), &Device::Cpu)?.to_device(&dev)?;
+            let sc_t =
+                Tensor::from_vec(scales, scale_dims.as_slice(), &Device::Cpu)?.to_device(&dev)?;
             Ok((fp8_t, sc_t))
         }
     }
@@ -1284,7 +1280,10 @@ pub fn rope_kv_write_indirect(
         bail!("rope_kv_write_indirect: Q/K/V shape mismatch");
     }
 
-    let kv_pos_c = d_kv_pos.to_device(&dev)?.to_dtype(DType::U32)?.contiguous()?;
+    let kv_pos_c = d_kv_pos
+        .to_device(&dev)?
+        .to_dtype(DType::U32)?
+        .contiguous()?;
     let kv_pos_len = kv_pos_c.elem_count();
     if kv_pos_len != 1 && kv_pos_len != b {
         bail!("rope_kv_write_indirect: d_kv_pos len {kv_pos_len} must be 1 or B={b}");
@@ -1323,10 +1322,16 @@ pub fn rope_kv_write_indirect(
     }
     let (kc_strides, s_axis) = if kc_dims[1] == hkv {
         let s_cap = kc_dims[2];
-        ([(hkv * s_cap * d) as u64, (s_cap * d) as u64, d as u64], 2usize)
+        (
+            [(hkv * s_cap * d) as u64, (s_cap * d) as u64, d as u64],
+            2usize,
+        )
     } else if kc_dims[2] == hkv {
         let s_cap = kc_dims[1];
-        ([(s_cap * hkv * d) as u64, d as u64, (hkv * d) as u64], 1usize)
+        (
+            [(s_cap * hkv * d) as u64, d as u64, (hkv * d) as u64],
+            1usize,
+        )
     } else {
         bail!("rope_kv_write_indirect: k_cache shape {kc_dims:?} does not match hkv={hkv}");
     };
@@ -1501,14 +1506,29 @@ pub fn rope_kv_write_indirect(
                 Some(rp) => rp.to_device(&Device::Cpu)?.to_vec1::<u32>()?,
                 None => kv_pos_v.clone(),
             };
-            let cos_v = cos_f32.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
+            let cos_v = cos_f32
+                .to_device(&Device::Cpu)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
             let sin_v = match &sin_f32 {
                 Some(s) => Some(s.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?),
                 None => None,
             };
-            let q_vec = q_c.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
-            let k_vec = k_c.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
-            let v_vec = v_c.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+            let q_vec = q_c
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
+            let k_vec = k_c
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
+            let v_vec = v_c
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
             let qnw_v = match &qnw_f32 {
                 Some(w) => Some(w.to_device(&Device::Cpu)?.to_vec1::<f32>()?),
                 None => None,
@@ -1543,8 +1563,12 @@ pub fn rope_kv_write_indirect(
                         sin_row.copy_from_slice(&sin_v.as_ref().unwrap()[off..off + half_rot]);
                     }
                     for h in 0..hq {
-                        let s_off = bi * q_strides[0] as usize + h * q_strides[1] as usize + ti * q_strides[2] as usize;
-                        let d_off = bi * qo_strides[0] as usize + h * qo_strides[1] as usize + ti * qo_strides[2] as usize;
+                        let s_off = bi * q_strides[0] as usize
+                            + h * q_strides[1] as usize
+                            + ti * q_strides[2] as usize;
+                        let d_off = bi * qo_strides[0] as usize
+                            + h * qo_strides[1] as usize
+                            + ti * qo_strides[2] as usize;
                         hbuf.copy_from_slice(&q_vec[s_off..s_off + d]);
                         if let Some(nw) = &qnw_v {
                             let sq: f64 = hbuf.iter().map(|&x| (x as f64) * (x as f64)).sum();
@@ -1571,8 +1595,12 @@ pub fn rope_kv_write_indirect(
                         }
                     }
                     for h in 0..hkv {
-                        let ks_off = bi * k_strides[0] as usize + h * k_strides[1] as usize + ti * k_strides[2] as usize;
-                        let vs_off = bi * v_strides[0] as usize + h * v_strides[1] as usize + ti * v_strides[2] as usize;
+                        let ks_off = bi * k_strides[0] as usize
+                            + h * k_strides[1] as usize
+                            + ti * k_strides[2] as usize;
+                        let vs_off = bi * v_strides[0] as usize
+                            + h * v_strides[1] as usize
+                            + ti * v_strides[2] as usize;
                         let dst = h * t * d + ti * d;
                         hbuf.copy_from_slice(&k_vec[ks_off..ks_off + d]);
                         if let Some(nw) = &knw_v {

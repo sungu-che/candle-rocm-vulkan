@@ -522,8 +522,12 @@ void main() {{
 
 pub(crate) fn vk_fused_ready(dev: &VulkanDevice) -> bool {
     shaders::exec_mode() != shaders::ExecMode::Host
-        && dev.ctx().native_ok.load(std::sync::atomic::Ordering::Relaxed)
-        && (dev.ctx().device_type != ash::vk::PhysicalDeviceType::CPU || shaders::test_force_fused())
+        && dev
+            .ctx()
+            .native_ok
+            .load(std::sync::atomic::Ordering::Relaxed)
+        && (dev.ctx().device_type != ash::vk::PhysicalDeviceType::CPU
+            || shaders::test_force_fused())
 }
 
 impl VulkanStorage {
@@ -557,7 +561,9 @@ impl VulkanStorage {
             Some((s, o)) => (s, o, 1u32),
             None => (self, 0, 0u32),
         };
-        if dtype != DType::F32 && (d % 2 != 0 || x_off % 2 != 0 || (has_delta != 0 && dl_off % 2 != 0)) {
+        if dtype != DType::F32
+            && (d % 2 != 0 || x_off % 2 != 0 || (has_delta != 0 && dl_off % 2 != 0))
+        {
             bail!("vulkan res_rmsnorm {tag}: requires even d/offset for packed 16-bit write")
         }
         fits(x_off + n)?;
@@ -583,7 +589,13 @@ impl VulkanStorage {
         ])?;
         let r_ref = r_out.as_ref().unwrap_or(&y_out);
         let g = rows.clamp(1, MAX_GROUPS) as u32;
-        run(dev, &kern, &[self, dl_s, weight_f32, r_ref, &y_out, &prm], &[], [g, 1, 1])?;
+        run(
+            dev,
+            &kern,
+            &[self, dl_s, weight_f32, r_ref, &y_out, &prm],
+            &[],
+            [g, 1, 1],
+        )?;
         Ok((r_out, y_out))
     }
 
@@ -636,7 +648,13 @@ impl VulkanStorage {
             eps.to_bits(),
         ])?;
         let g = rows.clamp(1, MAX_GROUPS) as u32;
-        run(&dev, &kern, &[&*self, dl_s, weight_f32, &*self, &y_out, &prm], &[], [g, 1, 1])?;
+        run(
+            &dev,
+            &kern,
+            &[&*self, dl_s, weight_f32, &*self, &y_out, &prm],
+            &[],
+            [g, 1, 1],
+        )?;
         Ok(y_out)
     }
 
@@ -680,7 +698,11 @@ impl VulkanStorage {
             u_off as u32,
             u_stride as u32,
         ])?;
-        let work = if dtype == DType::F32 { total } else { total / 2 };
+        let work = if dtype == DType::F32 {
+            total
+        } else {
+            total / 2
+        };
         let g = work.div_ceil(256).clamp(1, MAX_GROUPS) as u32;
         run(dev, &kern, &[self, up, &out, &prm], &[], [g, 1, 1])?;
         Ok(out)
@@ -728,7 +750,13 @@ impl VulkanStorage {
             eps.to_bits(),
         ])?;
         let g = rows.clamp(1, MAX_GROUPS) as u32;
-        run(dev, &kern, &[self, z, weight_f32, &out, &prm], &[], [g, 1, 1])?;
+        run(
+            dev,
+            &kern,
+            &[self, z, weight_f32, &out, &prm],
+            &[],
+            [g, 1, 1],
+        )?;
         Ok(out)
     }
 

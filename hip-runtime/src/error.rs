@@ -14,7 +14,9 @@ impl fmt::Display for HipError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::HipRuntimeError { code, msg } => write!(f, "HIP error {code}: {msg}"),
-            Self::RocblasError { code } => write!(f, "rocBLAS error {code}: {}", rocblas_status_name(*code)),
+            Self::RocblasError { code } => {
+                write!(f, "rocBLAS error {code}: {}", rocblas_status_name(*code))
+            }
             Self::KernelNotFound { name } => write!(f, "kernel not found: {name}"),
             Self::KernelCompileFailed { msg } => write!(f, "kernel compile failed: {msg}"),
         }

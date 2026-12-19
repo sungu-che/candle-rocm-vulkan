@@ -406,7 +406,10 @@ fn rope_copy_strided_and_mixed_nt_gemm() -> Result<()> {
                 .max_all()?
                 .to_scalar::<f32>()?;
             let tol = if dt == DType::F32 { 1e-3 } else { 0.2 };
-            assert!(diff <= tol, "mixed/nt matmul ({m},{n},{k},{dt:?}) max diff {diff} > {tol}");
+            assert!(
+                diff <= tol,
+                "mixed/nt matmul ({m},{n},{k},{dt:?}) max diff {diff} > {tol}"
+            );
         }
         Ok(())
     })
@@ -419,7 +422,12 @@ fn quant_gemm_m32_and_q8_128_match_cpu() -> Result<()> {
     with_modes(|dev| {
         let cases: &[(&[usize], usize, usize, &[GgmlDType])] = &[
             (&[16, 32, 64, 130, 192], 192, 256, &[GgmlDType::Q8_0]),
-            (&[16, 32, 68], 128, 256, &[GgmlDType::Q4K, GgmlDType::Q5K, GgmlDType::Q6K]),
+            (
+                &[16, 32, 68],
+                128,
+                256,
+                &[GgmlDType::Q4K, GgmlDType::Q5K, GgmlDType::Q6K],
+            ),
         ];
         for &(ms, n, k, dtypes) in cases {
             let w_cpu = randn(&[n, k], DType::F32)?;
@@ -435,7 +443,10 @@ fn quant_gemm_m32_and_q8_128_match_cpu() -> Result<()> {
                     let got = qm_gpu.forward(&x_gpu)?;
                     assert!(got.device().is_vulkan(), "{dt:?} ({m},{n},{k}) left vulkan");
                     let got_cpu = got.to_device(&Device::Cpu)?;
-                    let num = (&got_cpu - &expected)?.sqr()?.sum_all()?.to_scalar::<f32>()?;
+                    let num = (&got_cpu - &expected)?
+                        .sqr()?
+                        .sum_all()?
+                        .to_scalar::<f32>()?;
                     let den = expected.sqr()?.sum_all()?.to_scalar::<f32>()?.max(1e-12);
                     let rel = (num / den).sqrt();
                     assert!(

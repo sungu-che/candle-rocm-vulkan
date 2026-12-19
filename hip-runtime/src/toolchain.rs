@@ -23,7 +23,8 @@ fn clean_path(v: &str) -> PathBuf {
 
 /// HIP version of an installation, read from `include/hip/hip_version.h`.
 pub fn installed_hip_version(root: &Path) -> Option<HipVersion> {
-    let text = std::fs::read_to_string(root.join("include").join("hip").join("hip_version.h")).ok()?;
+    let text =
+        std::fs::read_to_string(root.join("include").join("hip").join("hip_version.h")).ok()?;
     let mut v = [None::<u32>; 3];
     for line in text.lines() {
         let mut it = line.split_whitespace();
@@ -64,8 +65,15 @@ pub fn installed_track(root: &Path) -> RocmTrack {
 }
 
 fn rocm_sdk_root() -> Option<PathBuf> {
-    let exe = find_in_path(&[if cfg!(windows) { "rocm-sdk.exe" } else { "rocm-sdk" }])?;
-    let out = std::process::Command::new(exe).args(["path", "--root"]).output().ok()?;
+    let exe = find_in_path(&[if cfg!(windows) {
+        "rocm-sdk.exe"
+    } else {
+        "rocm-sdk"
+    }])?;
+    let out = std::process::Command::new(exe)
+        .args(["path", "--root"])
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -93,7 +101,10 @@ pub fn installations() -> Vec<PathBuf> {
         for (dir, prefix) in [("/opt/rocm", "core-"), ("/opt", "rocm-")] {
             if let Ok(entries) = std::fs::read_dir(dir) {
                 for e in entries.flatten() {
-                    if e.file_name().to_str().is_some_and(|n| n.starts_with(prefix)) {
+                    if e.file_name()
+                        .to_str()
+                        .is_some_and(|n| n.starts_with(prefix))
+                    {
                         out.push(e.path());
                     }
                 }
@@ -167,7 +178,9 @@ fn find_in_path(names: &[&str]) -> Option<PathBuf> {
 /// SDK does not have (no symlinks, they are only in `lib/llvm`).
 pub fn device_lib_dir() -> Option<PathBuf> {
     let root = rocm_root()?;
-    if std::env::var_os("HIP_DEVICE_LIB_PATH").is_some() || root.join("amdgcn").join("bitcode").is_dir() {
+    if std::env::var_os("HIP_DEVICE_LIB_PATH").is_some()
+        || root.join("amdgcn").join("bitcode").is_dir()
+    {
         return None;
     }
     let dir = root.join("lib").join("llvm").join("amdgcn").join("bitcode");

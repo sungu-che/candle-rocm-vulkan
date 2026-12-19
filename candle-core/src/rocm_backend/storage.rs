@@ -1,6 +1,7 @@
 use super::kernels::Module;
 use super::utils::{
-    cast_suffix, dtype_suffix, elem_bytes, grid_1d, index_suffix, is_float, size_suffix, LaunchArgs, StridedInfo,
+    cast_suffix, dtype_suffix, elem_bytes, grid_1d, index_suffix, is_float, size_suffix,
+    LaunchArgs, StridedInfo,
 };
 use super::{GemmCall, GemmOutcome};
 use super::{RocmDevice, RocmError, WrapErr};
@@ -61,9 +62,10 @@ fn cpu_bytes(s: &CpuStorage) -> &[u8] {
         CpuStorage::F32(v) => b(v),
         CpuStorage::F64(v) => b(v),
         CpuStorage::F8E4M3(v) => b(v),
-        CpuStorage::F6E2M3(v) | CpuStorage::F6E3M2(v) | CpuStorage::F4(v) | CpuStorage::F8E8M0(v) => {
-            v
-        }
+        CpuStorage::F6E2M3(v)
+        | CpuStorage::F6E3M2(v)
+        | CpuStorage::F4(v)
+        | CpuStorage::F8E8M0(v) => v,
     }
 }
 
@@ -71,7 +73,12 @@ fn download<T: Copy>(src: *const u8, bytes: usize) -> Result<Vec<T>> {
     let n = bytes / std::mem::size_of::<T>();
     let mut v: Vec<T> = Vec::with_capacity(n);
     unsafe {
-        hip_runtime::memory::memcpy_dtoh(v.as_mut_ptr() as *mut c_void, src as *const c_void, bytes).w()?;
+        hip_runtime::memory::memcpy_dtoh(
+            v.as_mut_ptr() as *mut c_void,
+            src as *const c_void,
+            bytes,
+        )
+        .w()?;
         v.set_len(n);
     }
     Ok(v)
@@ -262,8 +269,13 @@ impl RocmStorage {
             .usize(params.stride)
             .usize(params.dilation);
         let block = 256u32;
-        self.device
-            .launch(func, (grid_1d(out_elems, block), 1, 1), (block, 1, 1), 0, &mut args)?;
+        self.device.launch(
+            func,
+            (grid_1d(out_elems, block), 1, 1),
+            (block, 1, 1),
+            0,
+            &mut args,
+        )?;
         Ok(Some(Self::new(out_buf, self.dtype, self.device.clone())))
     }
 
@@ -473,7 +485,12 @@ impl RocmStorage {
         Ok(Some(Self::new(out, out_dtype, self.device.clone())))
     }
 
-    fn reduce_kernel(&self, op: ReduceOp, layout: &Layout, reduce_dims: &[usize]) -> Result<Option<Self>> {
+    fn reduce_kernel(
+        &self,
+        op: ReduceOp,
+        layout: &Layout,
+        reduce_dims: &[usize],
+    ) -> Result<Option<Self>> {
         let sfx = match dtype_suffix(self.dtype) {
             Some(s) => s,
             None => return Ok(None),
@@ -495,12 +512,15 @@ impl RocmStorage {
         }
         let out_numel: usize = nr_dims.iter().product();
         let reduce_size: usize = r_dims.iter().product();
-        let trailing = reduce_dims.iter().all(|&d| d + reduce_dims.len() >= dims.len());
+        let trailing = reduce_dims
+            .iter()
+            .all(|&d| d + reduce_dims.len() >= dims.len());
         let info = if layout.is_contiguous() && trailing {
             StridedInfo::<1>::contiguous()
         } else {
             let perm_dims: Vec<usize> = nr_dims.iter().chain(r_dims.iter()).copied().collect();
-            let perm_strides: Vec<usize> = nr_strides.iter().chain(r_strides.iter()).copied().collect();
+            let perm_strides: Vec<usize> =
+                nr_strides.iter().chain(r_strides.iter()).copied().collect();
             match StridedInfo::<1>::new(&perm_dims, [&perm_strides]) {
                 Some(i) => i,
                 None => return Ok(None),
@@ -538,8 +558,13 @@ impl RocmStorage {
             .usize(reduce_size);
         if small {
             let block = 256u32;
-            self.device
-                .launch(func, (grid_1d(out_numel, block), 1, 1), (block, 1, 1), 0, &mut args)?;
+            self.device.launch(
+                func,
+                (grid_1d(out_numel, block), 1, 1),
+                (block, 1, 1),
+                0,
+                &mut args,
+            )?;
         } else {
             let block = reduce_size.next_power_of_two().clamp(32, 1024) as u32;
             let grid = out_numel.clamp(1, 1 << 20) as u32;
@@ -577,7 +602,9 @@ impl RocmStorage {
         let out = self.device.alloc(el * self.esz())?;
         if el > 0 && ncols > 0 {
             let nrows = el / ncols;
-            let func = self.device.get_func(Module::Nn, &format!("softmax_{sfx}"))?;
+            let func = self
+                .device
+                .get_func(Module::Nn, &format!("softmax_{sfx}"))?;
             let block = Self::row_kernel_cfg(ncols);
             let mut args = LaunchArgs::new();
             args.ptr(self.ptr_at(layout.start_offset()))
@@ -596,7 +623,13 @@ impl RocmStorage {
     }
 
     /// RMS normalization over the last dimension. Used by `candle_nn::ops::rms_norm`.
-    pub fn rms_norm(&self, layout: &Layout, alpha: &Self, alpha_l: &Layout, eps: f32) -> Result<Self> {
+    pub fn rms_norm(
+        &self,
+        layout: &Layout,
+        alpha: &Self,
+        alpha_l: &Layout,
+        eps: f32,
+    ) -> Result<Self> {
         let sfx = self.require_float("rms-norm")?;
         if alpha.dtype != self.dtype {
             crate::bail!("rms-norm dtype mismatch {:?} {:?}", self.dtype, alpha.dtype)
@@ -614,7 +647,9 @@ impl RocmStorage {
         let out = self.device.alloc(el * self.esz())?;
         if el > 0 && ncols > 0 {
             let nrows = el / ncols;
-            let func = self.device.get_func(Module::Nn, &format!("rmsnorm_{sfx}"))?;
+            let func = self
+                .device
+                .get_func(Module::Nn, &format!("rmsnorm_{sfx}"))?;
             let block = Self::row_kernel_cfg(ncols);
             let mut args = LaunchArgs::new();
             args.ptr(self.ptr_at(layout.start_offset()))
@@ -651,22 +686,45 @@ impl RocmStorage {
         }
         if !layout.is_contiguous() {
             let c = self.contiguous_copy(layout)?;
-            return c.layer_norm(&Layout::contiguous(layout.shape()), alpha, alpha_l, beta, beta_l, eps);
+            return c.layer_norm(
+                &Layout::contiguous(layout.shape()),
+                alpha,
+                alpha_l,
+                beta,
+                beta_l,
+                eps,
+            );
         }
         if !alpha_l.is_contiguous() {
             let a = alpha.contiguous_copy(alpha_l)?;
-            return self.layer_norm(layout, &a, &Layout::contiguous(alpha_l.shape()), beta, beta_l, eps);
+            return self.layer_norm(
+                layout,
+                &a,
+                &Layout::contiguous(alpha_l.shape()),
+                beta,
+                beta_l,
+                eps,
+            );
         }
         if !beta_l.is_contiguous() {
             let b = beta.contiguous_copy(beta_l)?;
-            return self.layer_norm(layout, alpha, alpha_l, &b, &Layout::contiguous(beta_l.shape()), eps);
+            return self.layer_norm(
+                layout,
+                alpha,
+                alpha_l,
+                &b,
+                &Layout::contiguous(beta_l.shape()),
+                eps,
+            );
         }
         let el = layout.shape().elem_count();
         let ncols = *layout.dims().last().unwrap_or(&1);
         let out = self.device.alloc(el * self.esz())?;
         if el > 0 && ncols > 0 {
             let nrows = el / ncols;
-            let func = self.device.get_func(Module::Nn, &format!("layernorm_{sfx}"))?;
+            let func = self
+                .device
+                .get_func(Module::Nn, &format!("layernorm_{sfx}"))?;
             let block = Self::row_kernel_cfg(ncols);
             let mut args = LaunchArgs::new();
             args.ptr(self.ptr_at(layout.start_offset()))
@@ -700,19 +758,45 @@ impl RocmStorage {
     ) -> Result<Self> {
         let sfx = self.require_float("rope")?;
         if cos.dtype != self.dtype || sin.dtype != self.dtype {
-            crate::bail!("rope dtype mismatch {:?} {:?} {:?}", self.dtype, cos.dtype, sin.dtype)
+            crate::bail!(
+                "rope dtype mismatch {:?} {:?} {:?}",
+                self.dtype,
+                cos.dtype,
+                sin.dtype
+            )
         }
         if !layout.is_contiguous() {
             let c = self.contiguous_copy(layout)?;
-            return c.rope(&Layout::contiguous(layout.shape()), cos, cos_l, sin, sin_l, kind);
+            return c.rope(
+                &Layout::contiguous(layout.shape()),
+                cos,
+                cos_l,
+                sin,
+                sin_l,
+                kind,
+            );
         }
         if !cos_l.is_contiguous() {
             let c = cos.contiguous_copy(cos_l)?;
-            return self.rope(layout, &c, &Layout::contiguous(cos_l.shape()), sin, sin_l, kind);
+            return self.rope(
+                layout,
+                &c,
+                &Layout::contiguous(cos_l.shape()),
+                sin,
+                sin_l,
+                kind,
+            );
         }
         if !sin_l.is_contiguous() {
             let s = sin.contiguous_copy(sin_l)?;
-            return self.rope(layout, cos, cos_l, &s, &Layout::contiguous(sin_l.shape()), kind);
+            return self.rope(
+                layout,
+                cos,
+                cos_l,
+                &s,
+                &Layout::contiguous(sin_l.shape()),
+                kind,
+            );
         }
         let (d0, d1, d2, d3) = layout.shape().dims4()?;
         let unbatched = (cos_l.dims().len() == 3 && sin_l.dims().len() == 3) as u32;
@@ -737,8 +821,13 @@ impl RocmStorage {
                 .usize(d3)
                 .u32(unbatched);
             let block = 256u32;
-            self.device
-                .launch(func, (grid_1d(pairs, block), 1, 1), (block, 1, 1), 0, &mut args)?;
+            self.device.launch(
+                func,
+                (grid_1d(pairs, block), 1, 1),
+                (block, 1, 1),
+                0,
+                &mut args,
+            )?;
         }
         Ok(Self::new(out, self.dtype, self.device.clone()))
     }
@@ -746,7 +835,13 @@ impl RocmStorage {
     /// Element-wise sigmoid. Used by `candle_nn::ops::sigmoid`.
     pub fn sigmoid(&self, layout: &Layout) -> Result<Self> {
         let sfx = self.require_float("sigmoid")?;
-        match self.launch_unary_like(layout, Module::Unary, &format!("usigmoid_{sfx}"), self.dtype, |_| {})? {
+        match self.launch_unary_like(
+            layout,
+            Module::Unary,
+            &format!("usigmoid_{sfx}"),
+            self.dtype,
+            |_| {},
+        )? {
             Some(s) => Ok(s),
             None => {
                 let c = self.contiguous_copy(layout)?;
@@ -771,7 +866,8 @@ impl BackendStorage for RocmStorage {
         let bytes = self.buf.byte_size();
         let out = self.device.alloc(bytes)?;
         unsafe {
-            hip_runtime::memory::memcpy_dtod(out.as_void_ptr(), self.buf.as_void_ptr(), bytes).w()?;
+            hip_runtime::memory::memcpy_dtod(out.as_void_ptr(), self.buf.as_void_ptr(), bytes)
+                .w()?;
         }
         Ok(Self::new(out, self.dtype, self.device.clone()))
     }
@@ -791,9 +887,11 @@ impl BackendStorage for RocmStorage {
     fn affine(&self, layout: &Layout, mul: f64, add: f64) -> Result<Self> {
         if let Some(sfx) = dtype_suffix(self.dtype).filter(|_| is_float(self.dtype)) {
             let name = format!("affine_{sfx}");
-            if let Some(s) = self.launch_unary_like(layout, Module::Unary, &name, self.dtype, |a| {
-                a.f64(mul).f64(add);
-            })? {
+            if let Some(s) =
+                self.launch_unary_like(layout, Module::Unary, &name, self.dtype, |a| {
+                    a.f64(mul).f64(add);
+                })?
+            {
                 return Ok(s);
             }
         }
@@ -803,9 +901,11 @@ impl BackendStorage for RocmStorage {
     fn powf(&self, layout: &Layout, e: f64) -> Result<Self> {
         if let Some(sfx) = dtype_suffix(self.dtype).filter(|_| is_float(self.dtype)) {
             let name = format!("upowf_{sfx}");
-            if let Some(s) = self.launch_unary_like(layout, Module::Unary, &name, self.dtype, |a| {
-                a.f64(e);
-            })? {
+            if let Some(s) =
+                self.launch_unary_like(layout, Module::Unary, &name, self.dtype, |a| {
+                    a.f64(e);
+                })?
+            {
                 return Ok(s);
             }
         }
@@ -815,9 +915,11 @@ impl BackendStorage for RocmStorage {
     fn elu(&self, layout: &Layout, alpha: f64) -> Result<Self> {
         if let Some(sfx) = dtype_suffix(self.dtype).filter(|_| is_float(self.dtype)) {
             let name = format!("uelu_{sfx}");
-            if let Some(s) = self.launch_unary_like(layout, Module::Unary, &name, self.dtype, |a| {
-                a.f64(alpha);
-            })? {
+            if let Some(s) =
+                self.launch_unary_like(layout, Module::Unary, &name, self.dtype, |a| {
+                    a.f64(alpha);
+                })?
+            {
                 return Ok(s);
             }
         }
@@ -841,7 +943,9 @@ impl BackendStorage for RocmStorage {
                 CmpOp::Gt => "gt",
                 CmpOp::Ge => "ge",
             };
-            if let Some(s) = self.binary_like(rhs, lhs_l, rhs_l, &format!("{base}_{sfx}"), DType::U8)? {
+            if let Some(s) =
+                self.binary_like(rhs, lhs_l, rhs_l, &format!("{base}_{sfx}"), DType::U8)?
+            {
                 return Ok(s);
             }
         }
@@ -849,7 +953,8 @@ impl BackendStorage for RocmStorage {
     }
 
     fn to_dtype(&self, layout: &Layout, dtype: DType) -> Result<Self> {
-        let is_dummy = |d: DType| matches!(d, DType::F6E2M3 | DType::F6E3M2 | DType::F4 | DType::F8E8M0);
+        let is_dummy =
+            |d: DType| matches!(d, DType::F6E2M3 | DType::F6E3M2 | DType::F4 | DType::F8E8M0);
         if is_dummy(dtype) {
             return Err(crate::Error::UnsupportedDTypeForOp(dtype, "to_dtype").bt());
         }
@@ -869,14 +974,21 @@ impl BackendStorage for RocmStorage {
         if is_float(self.dtype) {
             let sfx = dtype_suffix(self.dtype).unwrap();
             let name = format!("{}_{sfx}", B::KERNEL);
-            if let Some(s) = self.launch_unary_like(layout, Module::Unary, &name, self.dtype, |_| {})? {
+            if let Some(s) =
+                self.launch_unary_like(layout, Module::Unary, &name, self.dtype, |_| {})?
+            {
                 return Ok(s);
             }
         }
         self.fallback1(|c| c.unary_impl::<B>(layout))
     }
 
-    fn binary_impl<B: BinaryOpT>(&self, rhs: &Self, lhs_l: &Layout, rhs_l: &Layout) -> Result<Self> {
+    fn binary_impl<B: BinaryOpT>(
+        &self,
+        rhs: &Self,
+        lhs_l: &Layout,
+        rhs_l: &Layout,
+    ) -> Result<Self> {
         if let Some(sfx) = dtype_suffix(self.dtype) {
             let name = format!("{}_{sfx}", B::KERNEL);
             if let Some(s) = self.binary_like(rhs, lhs_l, rhs_l, &name, self.dtype)? {
@@ -886,7 +998,14 @@ impl BackendStorage for RocmStorage {
         self.fallback2(rhs, |a, b| a.binary_impl::<B>(b, lhs_l, rhs_l))
     }
 
-    fn where_cond(&self, layout: &Layout, t: &Self, t_l: &Layout, f: &Self, f_l: &Layout) -> Result<Self> {
+    fn where_cond(
+        &self,
+        layout: &Layout,
+        t: &Self,
+        t_l: &Layout,
+        f: &Self,
+        f_l: &Layout,
+    ) -> Result<Self> {
         let csfx = index_suffix(self.dtype);
         let tsfx = size_suffix(t.esz());
         if let (Some(csfx), Some(tsfx)) = (csfx, tsfx) {
@@ -908,8 +1027,13 @@ impl BackendStorage for RocmStorage {
                         .ptr(f.ptr_at(f_l.start_offset()))
                         .ptr(out.as_ptr());
                     let block = 256u32;
-                    self.device
-                        .launch(func, (grid_1d(n, block), 1, 1), (block, 1, 1), 0, &mut args)?;
+                    self.device.launch(
+                        func,
+                        (grid_1d(n, block), 1, 1),
+                        (block, 1, 1),
+                        0,
+                        &mut args,
+                    )?;
                 }
                 return Ok(Self::new(out, t.dtype, self.device.clone()));
             }
@@ -929,10 +1053,14 @@ impl BackendStorage for RocmStorage {
         params: &crate::conv::ParamsConv1D,
     ) -> Result<Self> {
         let Some(sfx) = dtype_suffix(self.dtype) else {
-            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| a.conv1d(la, b, lb, params));
+            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
+                a.conv1d(la, b, lb, params)
+            });
         };
         if !is_float(self.dtype) || self.dtype != kernel.dtype {
-            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| a.conv1d(la, b, lb, params));
+            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
+                a.conv1d(la, b, lb, params)
+            });
         }
         let ty = match self.dtype {
             DType::F32 => GemmType::F32,
@@ -940,7 +1068,9 @@ impl BackendStorage for RocmStorage {
             DType::F16 => GemmType::F16,
             DType::BF16 => GemmType::BF16,
             _ => {
-                return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| a.conv1d(la, b, lb, params));
+                return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
+                    a.conv1d(la, b, lb, params)
+                });
             }
         };
         let l_out = params.l_out();
@@ -949,8 +1079,13 @@ impl BackendStorage for RocmStorage {
             let out = self.device.alloc(0)?;
             return Ok(Self::new(out, self.dtype, self.device.clone()));
         }
-        let Ok(im2col_fn) = self.device.get_func(Module::Nn, &format!("im2col_1d_{sfx}")) else {
-            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| a.conv1d(la, b, lb, params));
+        let Ok(im2col_fn) = self
+            .device
+            .get_func(Module::Nn, &format!("im2col_1d_{sfx}"))
+        else {
+            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
+                a.conv1d(la, b, lb, params)
+            });
         };
         let src_owned;
         let src = if l.is_contiguous() && l.start_offset() == 0 {
@@ -982,8 +1117,13 @@ impl BackendStorage for RocmStorage {
             .usize(params.padding)
             .usize(params.stride)
             .usize(params.dilation);
-        self.device
-            .launch(im2col_fn, (grid_1d(col_elems, block), 1, 1), (block, 1, 1), 0, &mut args)?;
+        self.device.launch(
+            im2col_fn,
+            (grid_1d(col_elems, block), 1, 1),
+            (block, 1, 1),
+            0,
+            &mut args,
+        )?;
 
         // Out[b, c_out, l_out] = W[c_out, c_in*k] @ Col[b, c_in*k, l_out]
         // Column-major: C(l_out, c_out) = A(l_out, ck) * B(ck, c_out)
@@ -1014,7 +1154,8 @@ impl BackendStorage for RocmStorage {
                 if matches!(self.dtype, DType::F16 | DType::BF16) {
                     let col32 = Self::new(col, self.dtype, self.device.clone())
                         .to_dtype(&Layout::contiguous((col_elems,)), DType::F32)?;
-                    let ker32 = ker.to_dtype(&Layout::contiguous((params.c_out * ck,)), DType::F32)?;
+                    let ker32 =
+                        ker.to_dtype(&Layout::contiguous((params.c_out * ck,)), DType::F32)?;
                     let out32 = self.device.alloc(out_elems * 4)?;
                     let call32 = GemmCall {
                         ty: GemmType::F32,
@@ -1028,7 +1169,9 @@ impl BackendStorage for RocmStorage {
                             .to_dtype(&Layout::contiguous((out_elems,)), self.dtype);
                     }
                 }
-                self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| a.conv1d(la, b, lb, params))
+                self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
+                    a.conv1d(la, b, lb, params)
+                })
             }
         }
     }
@@ -1067,7 +1210,10 @@ impl BackendStorage for RocmStorage {
             let out = self.device.alloc(0)?;
             return Ok(Self::new(out, self.dtype, self.device.clone()));
         }
-        let Ok(col2im_fn) = self.device.get_func(Module::Nn, &format!("col2im_1d_{sfx}")) else {
+        let Ok(col2im_fn) = self
+            .device
+            .get_func(Module::Nn, &format!("col2im_1d_{sfx}"))
+        else {
             return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
                 a.conv_transpose1d(la, b, lb, params)
             });
@@ -1115,8 +1261,12 @@ impl BackendStorage for RocmStorage {
             GemmOutcome::Done => col,
             GemmOutcome::Rocblas(_) | GemmOutcome::NoKernel(_) => {
                 if matches!(self.dtype, DType::F16 | DType::BF16) {
-                    let src32 = src.to_dtype(&Layout::contiguous((params.b_size * params.c_in * params.l_in,)), DType::F32)?;
-                    let ker32 = ker.to_dtype(&Layout::contiguous((params.c_in * ck_out,)), DType::F32)?;
+                    let src32 = src.to_dtype(
+                        &Layout::contiguous((params.b_size * params.c_in * params.l_in,)),
+                        DType::F32,
+                    )?;
+                    let ker32 =
+                        ker.to_dtype(&Layout::contiguous((params.c_in * ck_out,)), DType::F32)?;
                     let col32 = self.device.alloc(col_elems * 4)?;
                     let call32 = GemmCall {
                         ty: GemmType::F32,
@@ -1154,8 +1304,13 @@ impl BackendStorage for RocmStorage {
             .usize(params.padding)
             .usize(params.stride)
             .usize(params.dilation);
-        self.device
-            .launch(col2im_fn, (grid_1d(out_elems, block), 1, 1), (block, 1, 1), 0, &mut args)?;
+        self.device.launch(
+            col2im_fn,
+            (grid_1d(out_elems, block), 1, 1),
+            (block, 1, 1),
+            0,
+            &mut args,
+        )?;
         Ok(Self::new(out_buf, self.dtype, self.device.clone()))
     }
 
@@ -1167,10 +1322,14 @@ impl BackendStorage for RocmStorage {
         params: &crate::conv::ParamsConv2D,
     ) -> Result<Self> {
         let Some(sfx) = dtype_suffix(self.dtype) else {
-            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| a.conv2d(la, b, lb, params));
+            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
+                a.conv2d(la, b, lb, params)
+            });
         };
         if !is_float(self.dtype) || self.dtype != kernel.dtype {
-            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| a.conv2d(la, b, lb, params));
+            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
+                a.conv2d(la, b, lb, params)
+            });
         }
         let ty = match self.dtype {
             DType::F32 => GemmType::F32,
@@ -1178,7 +1337,9 @@ impl BackendStorage for RocmStorage {
             DType::F16 => GemmType::F16,
             DType::BF16 => GemmType::BF16,
             _ => {
-                return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| a.conv2d(la, b, lb, params));
+                return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
+                    a.conv2d(la, b, lb, params)
+                });
             }
         };
         let (b, c_in, i_h, i_w) = (params.b_size, params.c_in, params.i_h, params.i_w);
@@ -1223,7 +1384,9 @@ impl BackendStorage for RocmStorage {
 
         let im2col_name = format!("im2col_2d_{sfx}");
         let Ok(im2col_fn) = self.device.get_func(Module::Nn, &im2col_name) else {
-            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| a.conv2d(la, b, lb, params));
+            return self.fallback2_wide(l, kernel, kernel_l, |a, la, b, lb| {
+                a.conv2d(la, b, lb, params)
+            });
         };
 
         const TILE_BUDGET: usize = 64 * 1024 * 1024;
@@ -1251,8 +1414,13 @@ impl BackendStorage for RocmStorage {
                 .usize(params.stride)
                 .usize(params.dilation);
             let block = 256u32;
-            self.device
-                .launch(im2col_fn, (grid_1d(col_elems, block), 1, 1), (block, 1, 1), 0, &mut args)?;
+            self.device.launch(
+                im2col_fn,
+                (grid_1d(col_elems, block), 1, 1),
+                (block, 1, 1),
+                0,
+                &mut args,
+            )?;
             let col = Self::new(col_buf, self.dtype, self.device.clone());
             let w_l = Layout::new((b, c_out, col_rows).into(), vec![0, col_rows, 1], 0);
             let c_l = Layout::contiguous((b, col_rows, hw_out));
@@ -1260,10 +1428,16 @@ impl BackendStorage for RocmStorage {
         }
 
         // Tiled path: chunk `o_h` (and batch if even 1 row across `b` exceeds budget) so workspace <= 64 MiB.
-        let batch_chunk = if bytes_per_row_all_b <= TILE_BUDGET { b } else { 1 };
+        let batch_chunk = if bytes_per_row_all_b <= TILE_BUDGET {
+            b
+        } else {
+            1
+        };
         let tile_h = (TILE_BUDGET / (bytes_per_row_1b * batch_chunk)).clamp(1, o_h);
         let out_buf = self.device.alloc(out_elems * esz)?;
-        let col_buf = self.device.alloc(batch_chunk * col_rows * tile_h * o_w * esz)?;
+        let col_buf = self
+            .device
+            .alloc(batch_chunk * col_rows * tile_h * o_w * esz)?;
         let block = 256u32;
         let in_frame_elems = c_in * i_h * i_w;
         let out_frame_elems = c_out * hw_out;
@@ -1331,15 +1505,18 @@ impl BackendStorage for RocmStorage {
                     }) if matches!(ty, GemmType::F16 | GemmType::BF16) => {
                         drop(col_buf);
                         drop(out_buf);
-                        let src_f32 = src.to_dtype(&Layout::contiguous((b, c_in, i_h, i_w)), DType::F32)?;
-                        let w_f32 = w.to_dtype(&Layout::contiguous((c_out, c_in, k_h, k_w)), DType::F32)?;
+                        let src_f32 =
+                            src.to_dtype(&Layout::contiguous((b, c_in, i_h, i_w)), DType::F32)?;
+                        let w_f32 =
+                            w.to_dtype(&Layout::contiguous((c_out, c_in, k_h, k_w)), DType::F32)?;
                         let out_f32 = src_f32.conv2d(
                             &Layout::contiguous((b, c_in, i_h, i_w)),
                             &w_f32,
                             &Layout::contiguous((c_out, c_in, k_h, k_w)),
                             params,
                         )?;
-                        return out_f32.to_dtype(&Layout::contiguous((b, c_out, o_h, o_w)), self.dtype);
+                        return out_f32
+                            .to_dtype(&Layout::contiguous((b, c_out, o_h, o_w)), self.dtype);
                     }
                     GemmOutcome::Rocblas(e) => return Err::<Self, _>(e).w(),
                     GemmOutcome::NoKernel(_) => {
@@ -1487,9 +1664,16 @@ impl BackendStorage for RocmStorage {
         let o_w = (i_w - k.1) / s.1 + 1;
         let n = b * c * o_h * o_w;
         if n == 0 {
-            return Ok(Self::new(self.device.alloc(0)?, self.dtype, self.device.clone()));
+            return Ok(Self::new(
+                self.device.alloc(0)?,
+                self.dtype,
+                self.device.clone(),
+            ));
         }
-        let Ok(func) = self.device.get_func(Module::Nn, &format!("avg_pool2d_{sfx}")) else {
+        let Ok(func) = self
+            .device
+            .get_func(Module::Nn, &format!("avg_pool2d_{sfx}"))
+        else {
             return self.fallback1(|c| c.avg_pool2d(l, k, s));
         };
         let src_owned;
@@ -1531,9 +1715,16 @@ impl BackendStorage for RocmStorage {
         let o_w = (i_w - k.1) / s.1 + 1;
         let n = b * c * o_h * o_w;
         if n == 0 {
-            return Ok(Self::new(self.device.alloc(0)?, self.dtype, self.device.clone()));
+            return Ok(Self::new(
+                self.device.alloc(0)?,
+                self.dtype,
+                self.device.clone(),
+            ));
         }
-        let Ok(func) = self.device.get_func(Module::Nn, &format!("max_pool2d_{sfx}")) else {
+        let Ok(func) = self
+            .device
+            .get_func(Module::Nn, &format!("max_pool2d_{sfx}"))
+        else {
             return self.fallback1(|c| c.max_pool2d(l, k, s));
         };
         let src_owned;
@@ -1573,7 +1764,11 @@ impl BackendStorage for RocmStorage {
         let (b, c, l_in) = l.shape().dims3()?;
         let n = b * c * sz;
         if n == 0 {
-            return Ok(Self::new(self.device.alloc(0)?, self.dtype, self.device.clone()));
+            return Ok(Self::new(
+                self.device.alloc(0)?,
+                self.dtype,
+                self.device.clone(),
+            ));
         }
         let Ok(func) = self
             .device
@@ -1652,10 +1847,12 @@ impl BackendStorage for RocmStorage {
         scale_w: Option<f64>,
     ) -> Result<Self> {
         let Some(sfx) = dtype_suffix(self.dtype) else {
-            return self.fallback1(|c| c.upsample_bilinear2d(l, h, w, align_corners, scale_h, scale_w));
+            return self
+                .fallback1(|c| c.upsample_bilinear2d(l, h, w, align_corners, scale_h, scale_w));
         };
         if !is_float(self.dtype) {
-            return self.fallback1(|c| c.upsample_bilinear2d(l, h, w, align_corners, scale_h, scale_w));
+            return self
+                .fallback1(|c| c.upsample_bilinear2d(l, h, w, align_corners, scale_h, scale_w));
         }
         let (b, c, i_h, i_w) = l.shape().dims4()?;
         if i_h == h && i_w == w {
@@ -1668,7 +1865,8 @@ impl BackendStorage for RocmStorage {
         }
         let name = format!("upsample_bilinear2d_{sfx}");
         let Ok(func) = self.device.get_func(Module::Nn, &name) else {
-            return self.fallback1(|c| c.upsample_bilinear2d(l, h, w, align_corners, scale_h, scale_w));
+            return self
+                .fallback1(|c| c.upsample_bilinear2d(l, h, w, align_corners, scale_h, scale_w));
         };
         let sh = if align_corners {
             if h > 1 {
@@ -1770,13 +1968,29 @@ impl BackendStorage for RocmStorage {
         let tsfx = size_suffix(self.esz());
         if let (Some(isfx), Some(tsfx), true) = (isfx, tsfx, l.is_contiguous()) {
             if let Some(ids_c) = Self::ids_contiguous(ids, ids_l)? {
-                return self.scatter_set(l, &ids_c, &Layout::contiguous(ids_l.shape()), src, src_l, dim);
+                return self.scatter_set(
+                    l,
+                    &ids_c,
+                    &Layout::contiguous(ids_l.shape()),
+                    src,
+                    src_l,
+                    dim,
+                );
             }
             if !src_l.is_contiguous() {
                 let s = src.contiguous_copy(src_l)?;
-                return self.scatter_set(l, ids, ids_l, &s, &Layout::contiguous(src_l.shape()), dim);
+                return self.scatter_set(
+                    l,
+                    ids,
+                    ids_l,
+                    &s,
+                    &Layout::contiguous(src_l.shape()),
+                    dim,
+                );
             }
-            let func = self.device.get_func(Module::Indexing, &format!("s_{isfx}_{tsfx}"))?;
+            let func = self
+                .device
+                .get_func(Module::Indexing, &format!("s_{isfx}_{tsfx}"))?;
             let ids_dims = ids_l.dims();
             let left_size: usize = ids_dims[..dim].iter().product();
             let right_size: usize = ids_dims[dim + 1..].iter().product();
@@ -1817,13 +2031,29 @@ impl BackendStorage for RocmStorage {
         let tsfx = dtype_suffix(self.dtype);
         if let (Some(isfx), Some(tsfx), true) = (isfx, tsfx, l.is_contiguous()) {
             if let Some(ids_c) = Self::ids_contiguous(ids, ids_l)? {
-                return self.scatter_add_set(l, &ids_c, &Layout::contiguous(ids_l.shape()), src, src_l, dim);
+                return self.scatter_add_set(
+                    l,
+                    &ids_c,
+                    &Layout::contiguous(ids_l.shape()),
+                    src,
+                    src_l,
+                    dim,
+                );
             }
             if !src_l.is_contiguous() {
                 let s = src.contiguous_copy(src_l)?;
-                return self.scatter_add_set(l, ids, ids_l, &s, &Layout::contiguous(src_l.shape()), dim);
+                return self.scatter_add_set(
+                    l,
+                    ids,
+                    ids_l,
+                    &s,
+                    &Layout::contiguous(src_l.shape()),
+                    dim,
+                );
             }
-            let func = self.device.get_func(Module::Indexing, &format!("sa_{isfx}_{tsfx}"))?;
+            let func = self
+                .device
+                .get_func(Module::Indexing, &format!("sa_{isfx}_{tsfx}"))?;
             let ids_dims = ids_l.dims();
             let left_size: usize = ids_dims[..dim].iter().product();
             let right_size: usize = ids_dims[dim + 1..].iter().product();
@@ -1865,7 +2095,9 @@ impl BackendStorage for RocmStorage {
                     return src.index_select(ids, &Layout::contiguous(l.shape()), ids_l, dim);
                 }
             };
-            let func = self.device.get_func(Module::Indexing, &format!("is_{isfx}_{tsfx}"))?;
+            let func = self
+                .device
+                .get_func(Module::Indexing, &format!("is_{isfx}_{tsfx}"))?;
             let dims = l.dims();
             let left_size: usize = dims[..dim].iter().product();
             let right_size: usize = dims[dim + 1..].iter().product();
@@ -1906,13 +2138,22 @@ impl BackendStorage for RocmStorage {
         let tsfx = dtype_suffix(self.dtype);
         if let (Some(isfx), Some(tsfx), 1) = (isfx, tsfx, ids_l.dims().len()) {
             if let Some(ids_c) = Self::ids_contiguous(ids, ids_l)? {
-                return self.index_add(l, &ids_c, &Layout::contiguous(ids_l.shape()), src, src_l, dim);
+                return self.index_add(
+                    l,
+                    &ids_c,
+                    &Layout::contiguous(ids_l.shape()),
+                    src,
+                    src_l,
+                    dim,
+                );
             }
             if !src_l.is_contiguous() {
                 let s = src.contiguous_copy(src_l)?;
                 return self.index_add(l, ids, ids_l, &s, &Layout::contiguous(src_l.shape()), dim);
             }
-            let func = self.device.get_func(Module::Indexing, &format!("ia_{isfx}_{tsfx}"))?;
+            let func = self
+                .device
+                .get_func(Module::Indexing, &format!("ia_{isfx}_{tsfx}"))?;
             let out = self.contiguous_copy(l)?;
             let src_dims = src_l.dims();
             let left_size: usize = src_dims[..dim].iter().product();
@@ -1968,18 +2209,20 @@ impl BackendStorage for RocmStorage {
             None => {
                 let lhs_c;
                 let rhs_c;
-                let (lhs, lhs_l2) = if gemm_config((b, m, n, k), lhs_l, &Layout::contiguous((b, k, n))).is_some() {
-                    (self, lhs_l.clone())
-                } else {
-                    lhs_c = self.contiguous_copy(lhs_l)?;
-                    (&lhs_c, Layout::contiguous(lhs_l.shape()))
-                };
-                let (rhs, rhs_l2) = if gemm_config((b, m, n, k), &Layout::contiguous((b, m, k)), rhs_l).is_some() {
-                    (rhs, rhs_l.clone())
-                } else {
-                    rhs_c = rhs.contiguous_copy(rhs_l)?;
-                    (&rhs_c, Layout::contiguous(rhs_l.shape()))
-                };
+                let (lhs, lhs_l2) =
+                    if gemm_config((b, m, n, k), lhs_l, &Layout::contiguous((b, k, n))).is_some() {
+                        (self, lhs_l.clone())
+                    } else {
+                        lhs_c = self.contiguous_copy(lhs_l)?;
+                        (&lhs_c, Layout::contiguous(lhs_l.shape()))
+                    };
+                let (rhs, rhs_l2) =
+                    if gemm_config((b, m, n, k), &Layout::contiguous((b, m, k)), rhs_l).is_some() {
+                        (rhs, rhs_l.clone())
+                    } else {
+                        rhs_c = rhs.contiguous_copy(rhs_l)?;
+                        (&rhs_c, Layout::contiguous(rhs_l.shape()))
+                    };
                 return match gemm_config((b, m, n, k), &lhs_l2, &rhs_l2) {
                     Some(_) => lhs.matmul(rhs, (b, m, n, k), &lhs_l2, &rhs_l2),
                     None => Err(crate::Error::MatMulUnexpectedStriding(Box::new(
@@ -2021,9 +2264,9 @@ impl BackendStorage for RocmStorage {
         })?;
         match status {
             GemmOutcome::Done => {}
-            GemmOutcome::Rocblas(hip_runtime::error::HipError::RocblasError { code: 2 | 14 | 15 })
-                if matches!(ty, GemmType::F16 | GemmType::BF16) =>
-            {
+            GemmOutcome::Rocblas(hip_runtime::error::HipError::RocblasError {
+                code: 2 | 14 | 15,
+            }) if matches!(ty, GemmType::F16 | GemmType::BF16) => {
                 drop(out);
                 return self.half_matmul_via_f32(rhs, (b, m, n, k), lhs_l, rhs_l);
             }
@@ -2032,7 +2275,9 @@ impl BackendStorage for RocmStorage {
                 // No GEMM kernel for this GPU (and no rocBLAS kernels either): run on the CPU,
                 // like the other ops whose kernels cannot be loaded.
                 drop(out);
-                return self.fallback2_wide(lhs_l, rhs, rhs_l, |a, la, c, lc| a.matmul(c, (b, m, n, k), la, lc));
+                return self.fallback2_wide(lhs_l, rhs, rhs_l, |a, la, c, lc| {
+                    a.matmul(c, (b, m, n, k), la, lc)
+                });
             }
         }
         Ok(Self::new(out, self.dtype, self.device.clone()))
@@ -2040,7 +2285,11 @@ impl BackendStorage for RocmStorage {
 
     fn copy_strided_src(&self, dst: &mut Self, dst_offset: usize, src_l: &Layout) -> Result<()> {
         if dst.dtype != self.dtype {
-            crate::bail!("rocm copy_strided_src dtype mismatch {:?} {:?}", self.dtype, dst.dtype)
+            crate::bail!(
+                "rocm copy_strided_src dtype mismatch {:?} {:?}",
+                self.dtype,
+                dst.dtype
+            )
         }
         let n = src_l.shape().elem_count();
         if n == 0 {
@@ -2061,16 +2310,22 @@ impl BackendStorage for RocmStorage {
         let tsfx = size_suffix(esz);
         let info = info1(src_l);
         if let (Some(tsfx), Some(info)) = (tsfx, info) {
-            let func = self.device.get_func(Module::Fill, &format!("copy_strided_{tsfx}"))?;
+            let func = self
+                .device
+                .get_func(Module::Fill, &format!("copy_strided_{tsfx}"))?;
             let mut args = LaunchArgs::new();
             args.usize(n)
                 .words(info.to_words())
                 .ptr(self.ptr_at(src_l.start_offset()))
                 .ptr(dst.ptr_at_mut(dst_offset));
             let block = 256u32;
-            return self
-                .device
-                .launch(func, (grid_1d(n, block), 1, 1), (block, 1, 1), 0, &mut args);
+            return self.device.launch(
+                func,
+                (grid_1d(n, block), 1, 1),
+                (block, 1, 1),
+                0,
+                &mut args,
+            );
         }
         let src_cpu = self.to_cpu()?;
         let mut dst_cpu = dst.to_cpu()?;
@@ -2089,7 +2344,11 @@ impl BackendStorage for RocmStorage {
         dst_offset: usize,
     ) -> Result<()> {
         if dst.dtype != self.dtype {
-            crate::bail!("rocm copy2d dtype mismatch {:?} {:?}", self.dtype, dst.dtype)
+            crate::bail!(
+                "rocm copy2d dtype mismatch {:?} {:?}",
+                self.dtype,
+                dst.dtype
+            )
         }
         if d1 == 0 || d2 == 0 {
             return Ok(());
@@ -2110,7 +2369,9 @@ impl BackendStorage for RocmStorage {
             Some(s) => s,
             None => crate::bail!("rocm copy2d: unsupported element size {esz}"),
         };
-        let func = self.device.get_func(Module::Fill, &format!("copy2d_{tsfx}"))?;
+        let func = self
+            .device
+            .get_func(Module::Fill, &format!("copy2d_{tsfx}"))?;
         let mut args = LaunchArgs::new();
         args.ptr(self.ptr_at(src_offset))
             .ptr(dst.ptr_at_mut(dst_offset))
@@ -2119,8 +2380,13 @@ impl BackendStorage for RocmStorage {
             .usize(src_stride1)
             .usize(dst_stride1);
         let block = 256u32;
-        self.device
-            .launch(func, (grid_1d(d1 * d2, block), 1, 1), (block, 1, 1), 0, &mut args)
+        self.device.launch(
+            func,
+            (grid_1d(d1 * d2, block), 1, 1),
+            (block, 1, 1),
+            0,
+            &mut args,
+        )
     }
 
     fn const_set(&mut self, s: crate::scalar::Scalar, l: &Layout) -> Result<()> {
@@ -2131,16 +2397,22 @@ impl BackendStorage for RocmStorage {
         let tsfx = size_suffix(self.esz());
         let info = info1(l);
         if let (Some(tsfx), Some(info), true) = (tsfx, info, s.dtype() == self.dtype) {
-            let func = self.device.get_func(Module::Fill, &format!("const_set_{tsfx}"))?;
+            let func = self
+                .device
+                .get_func(Module::Fill, &format!("const_set_{tsfx}"))?;
             let mut args = LaunchArgs::new();
             args.usize(n)
                 .words(info.to_words())
                 .bits(scalar_bits(s))
                 .ptr(self.ptr_at_mut(l.start_offset()));
             let block = 256u32;
-            return self
-                .device
-                .launch(func, (grid_1d(n, block), 1, 1), (block, 1, 1), 0, &mut args);
+            return self.device.launch(
+                func,
+                (grid_1d(n, block), 1, 1),
+                (block, 1, 1),
+                0,
+                &mut args,
+            );
         }
         record_cpu_fallback();
         let mut cpu = self.to_cpu()?;
@@ -2149,8 +2421,7 @@ impl BackendStorage for RocmStorage {
     }
 }
 
-static ROCM_CPU_FALLBACK_COUNT: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(0);
+static ROCM_CPU_FALLBACK_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[inline]
 pub(crate) fn record_cpu_fallback() {
@@ -2183,4 +2454,3 @@ impl RocmStorage {
         Ok((self.upload_cpu(&out)?, shape))
     }
 }
-

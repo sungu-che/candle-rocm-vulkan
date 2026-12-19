@@ -519,7 +519,14 @@ fn metal_sdpa(q: &Tensor, k: &Tensor, v: &Tensor, cfg: &FlashAttnConfig) -> Resu
     }
     let (b, sq, hq, d) = q.dims4()?;
     let (bk, skv, hkv, dk) = k.dims4()?;
-    if v.dims4()? != (bk, skv, hkv, d) || bk != b || dk != d || hkv == 0 || hq % hkv != 0 || sq == 0 || skv == 0 {
+    if v.dims4()? != (bk, skv, hkv, d)
+        || bk != b
+        || dk != d
+        || hkv == 0
+        || hq % hkv != 0
+        || sq == 0
+        || skv == 0
+    {
         return Ok(None);
     }
     let head_dim_ok = matches!(d, 32 | 64 | 72 | 80 | 96 | 128 | 256 | 512);
@@ -655,10 +662,7 @@ pub struct KvBlockRef<'a> {
 /// Placement of one block for the paged kernels: start offset (elements), row stride
 /// (elements) and capacity (head stride in rows); `None` when the layout does not fit.
 #[cfg_attr(not(any(feature = "cuda", feature = "rocm")), allow(dead_code))]
-pub(crate) fn paged_block_layout(
-    t: &Tensor,
-    rows: usize,
-) -> Result<Option<(usize, usize, usize)>> {
+pub(crate) fn paged_block_layout(t: &Tensor, rows: usize) -> Result<Option<(usize, usize, usize)>> {
     let (b, h, cap, w) = t.dims4()?;
     let s = t.stride();
     if rows > cap || (w > 1 && s[3] != 1) {
@@ -793,9 +797,9 @@ fn paged_flash_attn(
     if blocks.len() > att::FA_MAX_PAGES
         || blocks[0].v.dtype() != kv_dtype
         || !FlashAttnOp::kv_as_is(q.dtype(), kv_dtype, kv_dtype)
-        || blocks.iter().any(|x| {
-            !x.k.device().same_device(q.device()) || !x.v.device().same_device(q.device())
-        })
+        || blocks
+            .iter()
+            .any(|x| !x.k.device().same_device(q.device()) || !x.v.device().same_device(q.device()))
     {
         return Ok(None);
     }
@@ -866,12 +870,7 @@ fn paged_flash_attn(
         Storage::Rocm(qs) => launch!(Rocm, qs),
         _ => return Ok(None),
     };
-    let o = Tensor::from_storage(
-        out,
-        geom.out_shape(),
-        candle::op::BackpropOp::none(),
-        false,
-    );
+    let o = Tensor::from_storage(out, geom.out_shape(), candle::op::BackpropOp::none(), false);
     Ok(Some(o.transpose(1, 2)?))
 }
 
@@ -921,9 +920,15 @@ pub fn flash_attn_fp8(q: &Tensor, k: &Tensor, v: &Tensor, cfg: &FlashAttnConfig)
         let pi_t = match pi_t {
             Some(t) => t,
             None => {
-                let pi = accel::turbo::rotation_matrix(d, accel::RotationKind::Hadamard, 0x4641_3346)?;
-                let t = Tensor::from_vec(pi, (d, d), q.device())?.t()?.contiguous()?;
-                cache.lock().unwrap_or_else(|p| p.into_inner()).insert(key, t.clone());
+                let pi =
+                    accel::turbo::rotation_matrix(d, accel::RotationKind::Hadamard, 0x4641_3346)?;
+                let t = Tensor::from_vec(pi, (d, d), q.device())?
+                    .t()?
+                    .contiguous()?;
+                cache
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .insert(key, t.clone());
                 t
             }
         };
@@ -945,8 +950,16 @@ pub fn flash_attn_fp8(q: &Tensor, k: &Tensor, v: &Tensor, cfg: &FlashAttnConfig)
         0,
     )?
     .to_vec1::<f32>()?;
-    let ks = if amax_kv[0] > 0.0 { amax_kv[0] / 448.0 } else { 1.0 };
-    let vs = if amax_kv[1] > 0.0 { amax_kv[1] / 448.0 } else { 1.0 };
+    let ks = if amax_kv[0] > 0.0 {
+        amax_kv[0] / 448.0
+    } else {
+        1.0
+    };
+    let vs = if amax_kv[1] > 0.0 {
+        amax_kv[1] / 448.0
+    } else {
+        1.0
+    };
     let k8 = (k.to_dtype(DType::F32)? / ks as f64)?.to_dtype(DType::F8E4M3)?;
     let v8 = (v.to_dtype(DType::F32)? / vs as f64)?.to_dtype(DType::F8E4M3)?;
     let cfg = cfg.clone().descale(cfg.k_descale * ks, cfg.v_descale * vs);
@@ -1154,9 +1167,7 @@ pub fn flash_attn_varlen_paged_block_table(
     let (total_q, hq, d) = q.dims3()?;
     let (_, page, hkv, dk) = k_pool.dims4()?;
     if page != page_block_size || dk != d {
-        bail!(
-            "flash-attn-bt: k_pool page/d ({page}, {dk}) != ({page_block_size}, {d})"
-        );
+        bail!("flash-attn-bt: k_pool page/d ({page}, {dk}) != ({page_block_size}, {d})");
     }
     #[allow(unused_variables)]
     let (batch_bt, bt_stride) = block_table.dims2()?;
@@ -1184,9 +1195,18 @@ pub fn flash_attn_varlen_paged_block_table(
             let q_c = q.contiguous()?;
             let k_c = k_pool.contiguous()?;
             let v_c = v_pool.contiguous()?;
-            let cq_c = seqlens_q.to_device(dev)?.to_dtype(DType::U32)?.contiguous()?;
-            let ck_c = seqlens_k.to_device(dev)?.to_dtype(DType::U32)?.contiguous()?;
-            let bt_c = block_table.to_device(dev)?.to_dtype(DType::I32)?.contiguous()?;
+            let cq_c = seqlens_q
+                .to_device(dev)?
+                .to_dtype(DType::U32)?
+                .contiguous()?;
+            let ck_c = seqlens_k
+                .to_device(dev)?
+                .to_dtype(DType::U32)?
+                .contiguous()?;
+            let bt_c = block_table
+                .to_device(dev)?
+                .to_dtype(DType::I32)?
+                .contiguous()?;
             let pfx_c = match &cfg.mm_prefix_ranges {
                 Some(t) => Some(t.to_device(dev)?.to_dtype(DType::U32)?.contiguous()?),
                 None => None,

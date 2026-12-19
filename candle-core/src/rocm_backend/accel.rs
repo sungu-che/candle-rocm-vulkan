@@ -105,8 +105,7 @@ impl RocmStorage {
         // row plans may pack the query heads of a kv head (fa_rowg*, same results)
         let (name, grid, smem, splits) = match plan {
             FaPlan::Row { .. } => {
-                let l =
-                    att::row_launch(geom, p, prof.compute_units, self.dtype, k.dtype, false)?;
+                let l = att::row_launch(geom, p, prof.compute_units, self.dtype, k.dtype, false)?;
                 (l.name, l.grid, l.shared_bytes, l.splits)
             }
             FaPlan::Tile { .. } => {
@@ -257,11 +256,7 @@ impl RocmStorage {
                 .f32(p.softcap)
                 .u32(p.window_left as u32)
                 .u32(p.window_right as u32);
-            let grid = (
-                max_q.div_ceil(br).max(1) as u32,
-                hq as u32,
-                batch as u32,
-            );
+            let grid = (max_q.div_ceil(br).max(1) as u32, hq as u32, batch as u32);
             self.device
                 .launch(func, grid, (FA_THREADS as u32, 1, 1), smem as u32, &mut a)?;
         }
@@ -823,13 +818,8 @@ impl RocmStorage {
                     a.hq as u32,
                     a.b as u32,
                 );
-                self.device.launch(
-                    func,
-                    grid,
-                    (TQ_THREADS as u32, 1, 1),
-                    tsmem as u32,
-                    &mut l,
-                )?;
+                self.device
+                    .launch(func, grid, (TQ_THREADS as u32, 1, 1), tsmem as u32, &mut l)?;
                 return Ok(Self::new(out, DType::F32, self.device.clone()));
             }
         }
@@ -1009,15 +999,24 @@ impl RocmStorage {
         d: usize,
         scale: f32,
     ) -> Result<(Self, Self, Self)> {
-        if d > 128 || k.dtype != self.dtype || v.dtype != self.dtype || o.dtype != self.dtype || d_out.dtype != self.dtype {
+        if d > 128
+            || k.dtype != self.dtype
+            || v.dtype != self.dtype
+            || o.dtype != self.dtype
+            || d_out.dtype != self.dtype
+        {
             bail!("flash_attn_flashmask_bwd: expected matching F32/F16/BF16 with d <= 128");
         }
         let sfx = half_sfx(self.dtype, "flash-attn-bwd")?;
         let total_q_rows = b * lq * hq;
         let total_k_rows = b * lk * hkv;
         let dq_buf = self.device.alloc_zeros((total_q_rows * d).max(1) * 4)?;
-        let dk_buf = self.device.alloc_zeros((total_k_rows * d).max(1) * self.esz())?;
-        let dv_buf = self.device.alloc_zeros((total_k_rows * d).max(1) * self.esz())?;
+        let dk_buf = self
+            .device
+            .alloc_zeros((total_k_rows * d).max(1) * self.esz())?;
+        let dv_buf = self
+            .device
+            .alloc_zeros((total_k_rows * d).max(1) * self.esz())?;
         if total_q_rows > 0 && lk > 0 && d > 0 {
             let delta_buf = self.device.alloc(total_q_rows * 4)?;
             let prep = self

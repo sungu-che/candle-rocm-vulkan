@@ -304,10 +304,8 @@ impl RocmStorage {
         let dev = &self.device;
         let n_toks = h_p * w_p;
         if n_toks > 0 && d > 0 {
-            let func = dev.get_func(
-                Module::VisOps,
-                &format!("vis_patch_add_interp_pos2d_{sfx}"),
-            )?;
+            let func =
+                dev.get_func(Module::VisOps, &format!("vis_patch_add_interp_pos2d_{sfx}"))?;
             let mut la = LaunchArgs::new();
             la.ptr(self.device_ptr())
                 .ptr(pos_table.device_ptr())

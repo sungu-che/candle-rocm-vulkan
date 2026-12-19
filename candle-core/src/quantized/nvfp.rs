@@ -103,25 +103,26 @@ fn encode_nvfp4_row_with_g(
         let mut best_sb = f32_to_e4m3(sb0.min(448.0));
         let mut best_codes = [0u32; 16];
 
-        let try_sb = |sb_cand: u8, best_err: &mut f64, best_sb: &mut u8, best_codes: &mut [u32; 16]| {
-            let eff = e4m3_to_f32(sb_cand) * g;
-            if !(eff > 0.0) {
-                return;
-            }
-            let mut codes = [0u32; 16];
-            let mut err = 0.0f64;
-            for i in 0..16 {
-                let c = f32_to_fp4(sub[i] / eff);
-                codes[i] = c;
-                let d = (sub[i] - eff * fp4_to_f32(c)) as f64;
-                err += (w[i] as f64) * d * d;
-            }
-            if err < *best_err {
-                *best_err = err;
-                *best_sb = sb_cand;
-                *best_codes = codes;
-            }
-        };
+        let try_sb =
+            |sb_cand: u8, best_err: &mut f64, best_sb: &mut u8, best_codes: &mut [u32; 16]| {
+                let eff = e4m3_to_f32(sb_cand) * g;
+                if !(eff > 0.0) {
+                    return;
+                }
+                let mut codes = [0u32; 16];
+                let mut err = 0.0f64;
+                for i in 0..16 {
+                    let c = f32_to_fp4(sub[i] / eff);
+                    codes[i] = c;
+                    let d = (sub[i] - eff * fp4_to_f32(c)) as f64;
+                    err += (w[i] as f64) * d * d;
+                }
+                if err < *best_err {
+                    *best_err = err;
+                    *best_sb = sb_cand;
+                    *best_codes = codes;
+                }
+            };
 
         for &m in &BMULTS {
             let mut sb_cur = f32_to_e4m3((sb0 * m).min(448.0));
@@ -182,7 +183,10 @@ pub fn encode_nvfp4_rows(
     }
     if let Some(imp) = importance {
         if imp.len() != cols {
-            bail!("encode_nvfp4_rows: importance len {} != cols {cols}", imp.len());
+            bail!(
+                "encode_nvfp4_rows: importance len {} != cols {cols}",
+                imp.len()
+            );
         }
         if imp.iter().any(|v| !v.is_finite() || *v < 0.0) {
             bail!("encode_nvfp4_rows: importance contains negative or non-finite values");
@@ -260,7 +264,11 @@ fn gptq_cholesky_hinv(h_block: &[f32], bdim: usize) -> Option<Vec<f64>> {
         for i in 0..bdim {
             for j in 0..=i {
                 let h_ij = 0.5 * (h_block[i * bdim + j] as f64 + h_block[j * bdim + i] as f64);
-                let mut sum = if i == j { h_ij + damp * diag_mean } else { h_ij };
+                let mut sum = if i == j {
+                    h_ij + damp * diag_mean
+                } else {
+                    h_ij
+                };
                 for k in 0..j {
                     sum -= l[i * bdim + k] * l[j * bdim + k];
                 }
@@ -335,12 +343,7 @@ fn gptq_cholesky_hinv(h_block: &[f32], bdim: usize) -> Option<Vec<f64>> {
     None
 }
 
-fn block_hessian_output_error(
-    orig: &[f32],
-    quant: &[f32],
-    h_blocks: &[f32],
-    bdim: usize,
-) -> f64 {
+fn block_hessian_output_error(orig: &[f32], quant: &[f32], h_blocks: &[f32], bdim: usize) -> f64 {
     let nblocks = orig.len() / bdim;
     let mut err = 0.0f64;
     for b in 0..nblocks {
@@ -398,7 +401,12 @@ pub fn encode_nvfp4_rows_gptq(
     }
     let baseline = encode_nvfp4_rows(xs, cols, Some(&diag_imp))?;
     let chols: Vec<Option<Vec<f64>>> = (0..n_hblocks)
-        .map(|b| gptq_cholesky_hinv(&h_blocks[b * block_dim * block_dim..(b + 1) * block_dim * block_dim], block_dim))
+        .map(|b| {
+            gptq_cholesky_hinv(
+                &h_blocks[b * block_dim * block_dim..(b + 1) * block_dim * block_dim],
+                block_dim,
+            )
+        })
         .collect();
     if chols.iter().all(|c| c.is_none()) {
         return Ok(baseline);
@@ -448,7 +456,8 @@ pub fn encode_nvfp4_rows_gptq(
                         .copy_from_slice(&base_bs[col0 / 16..col0 / 16 + sub16_per_hb]);
                     gptq_q[col0 / 2..(col0 + block_dim) / 2]
                         .copy_from_slice(&base_q[col0 / 2..(col0 + block_dim) / 2]);
-                    gptq_dec[col0..col0 + block_dim].copy_from_slice(&base_dec[col0..col0 + block_dim]);
+                    gptq_dec[col0..col0 + block_dim]
+                        .copy_from_slice(&base_dec[col0..col0 + block_dim]);
                     continue;
                 };
                 for sg in 0..sub16_per_hb {
@@ -550,7 +559,12 @@ pub fn encode_nvfp8_rows_gptq(
     }
     let baseline = encode_nvfp8_rows(xs, cols, Some(&diag_imp))?;
     let chols: Vec<Option<Vec<f64>>> = (0..n_hblocks)
-        .map(|b| gptq_cholesky_hinv(&h_blocks[b * block_dim * block_dim..(b + 1) * block_dim * block_dim], block_dim))
+        .map(|b| {
+            gptq_cholesky_hinv(
+                &h_blocks[b * block_dim * block_dim..(b + 1) * block_dim * block_dim],
+                block_dim,
+            )
+        })
         .collect();
     if chols.iter().all(|c| c.is_none()) {
         return Ok(baseline);
@@ -578,7 +592,8 @@ pub fn encode_nvfp8_rows_gptq(
                 let col0 = b * block_dim;
                 let Some(chol) = &chols[b] else {
                     gptq_q[col0..col0 + block_dim].copy_from_slice(&base_q[col0..col0 + block_dim]);
-                    gptq_dec[col0..col0 + block_dim].copy_from_slice(&base_dec[col0..col0 + block_dim]);
+                    gptq_dec[col0..col0 + block_dim]
+                        .copy_from_slice(&base_dec[col0..col0 + block_dim]);
                     continue;
                 };
                 for c in 0..block_dim {
@@ -628,11 +643,17 @@ pub fn encode_nvfp8_rows(
     importance: Option<&[f32]>,
 ) -> Result<NvfpEncodedParts> {
     if cols == 0 || !xs.len().is_multiple_of(cols) {
-        bail!("encode_nvfp8_rows: {} elements do not divide by cols={cols}", xs.len());
+        bail!(
+            "encode_nvfp8_rows: {} elements do not divide by cols={cols}",
+            xs.len()
+        );
     }
     if let Some(imp) = importance {
         if imp.len() != cols {
-            bail!("encode_nvfp8_rows: importance len {} != cols {cols}", imp.len());
+            bail!(
+                "encode_nvfp8_rows: importance len {} != cols {cols}",
+                imp.len()
+            );
         }
         if imp.iter().any(|v| !v.is_finite() || *v < 0.0) {
             bail!("encode_nvfp8_rows: importance contains negative or non-finite values");
@@ -942,7 +963,9 @@ impl NvfpWeight {
                     .into_iter()
                     .map(|v| v.to_bits())
                     .collect(),
-                dt => bail!("NvfpWeight::from_safetensors_tensors: unsupported bscale dtype {dt:?}"),
+                dt => {
+                    bail!("NvfpWeight::from_safetensors_tensors: unsupported bscale dtype {dt:?}")
+                }
             }),
             (NvfpFormat::Nvfp4, None) => {
                 bail!("NvfpWeight::from_safetensors_tensors: Nvfp4 requires weight_scale")
@@ -1010,7 +1033,11 @@ impl NvfpWeight {
     ) -> Result<Self> {
         let (rows, cols) = tensor.dims2()?;
         let layout = NvfpPlanarLayout::new(format, rows, cols)?;
-        let vals = tensor.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+        let vals = tensor
+            .to_device(&Device::Cpu)?
+            .to_dtype(DType::F32)?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
         let mut buf = vec![0u8; layout.total_bytes];
 
         match format {
@@ -1030,8 +1057,16 @@ impl NvfpWeight {
                         let eff = e4m3_to_f32(sb) * g;
                         let q_base = r * (cols / 2) + b * 8;
                         for pair in 0..8 {
-                            let c0 = if eff > 0.0 { f32_to_fp4(sub[pair * 2] / eff) } else { 0 };
-                            let c1 = if eff > 0.0 { f32_to_fp4(sub[pair * 2 + 1] / eff) } else { 0 };
+                            let c0 = if eff > 0.0 {
+                                f32_to_fp4(sub[pair * 2] / eff)
+                            } else {
+                                0
+                            };
+                            let c1 = if eff > 0.0 {
+                                f32_to_fp4(sub[pair * 2 + 1] / eff)
+                            } else {
+                                0
+                            };
                             buf[q_base + pair] = ((c0 & 0x0f) | ((c1 & 0x0f) << 4)) as u8;
                         }
                     }
@@ -1274,7 +1309,13 @@ impl NvfpWeight {
                             } else {
                                 (1usize, 4usize)
                             };
-                            let w_sfx = if wpr == 1 { "" } else if wpr == 2 { "_w2" } else { "_w4" };
+                            let w_sfx = if wpr == 1 {
+                                ""
+                            } else if wpr == 2 {
+                                "_w2"
+                            } else {
+                                "_w4"
+                            };
                             let fname = match self.layout.format {
                                 NvfpFormat::Nvfp4 => format!("w8a16_nvfp4_mv{m_tag}_{sfx}{w_sfx}"),
                                 NvfpFormat::Nvfp8 => format!("w8a16_nvfp8_mv{m_tag}_{sfx}{w_sfx}"),
@@ -1356,7 +1397,11 @@ impl NvfpWeight {
                                 }
                                 dev.launch(
                                     func,
-                                    (self.layout.rows.div_ceil(4) as u32, m.div_ceil(16) as u32, 1),
+                                    (
+                                        self.layout.rows.div_ceil(4) as u32,
+                                        m.div_ceil(16) as u32,
+                                        1,
+                                    ),
                                     (32, 4, 1),
                                     0,
                                     &mut args,
@@ -1402,8 +1447,9 @@ impl NvfpWeight {
                                             let bs_p = unsafe {
                                                 base.add(self.layout.bscale_off + n0 * (k / 16))
                                             };
-                                            let rs_p =
-                                                unsafe { base.add(self.layout.rscale_off + n0 * 4) };
+                                            let rs_p = unsafe {
+                                                base.add(self.layout.rscale_off + n0 * 4)
+                                            };
                                             args.ptr(q_p)
                                                 .ptr(bs_p)
                                                 .ptr(rs_p)
@@ -1414,8 +1460,9 @@ impl NvfpWeight {
                                         }
                                         NvfpFormat::Nvfp8 => {
                                             let q_p = unsafe { base.add(n0 * k) };
-                                            let rs_p =
-                                                unsafe { base.add(self.layout.rscale_off + n0 * 4) };
+                                            let rs_p = unsafe {
+                                                base.add(self.layout.rscale_off + n0 * 4)
+                                            };
                                             args.ptr(q_p)
                                                 .ptr(rs_p)
                                                 .ptr(tile_ptr)
@@ -1428,7 +1475,8 @@ impl NvfpWeight {
                                     let grid =
                                         total_work.div_ceil(block as usize).clamp(1, 65535) as u32;
                                     dev.launch(dq_func, (grid, 1, 1), (block, 1, 1), 0, &mut args)?;
-                                    let c = unsafe { out.as_mut_ptr().add(n0 * esz) } as *mut c_void;
+                                    let c =
+                                        unsafe { out.as_mut_ptr().add(n0 * esz) } as *mut c_void;
                                     let call = GemmCall {
                                         ty: gemm_ty,
                                         transa: true,
@@ -1488,14 +1536,13 @@ impl NvfpWeight {
             {
                 let esz = in_dtype.size_in_bytes();
                 let x_owned;
-                let x_ref = if x.is_contiguous()
-                    && (x.layout().start_offset() * esz).is_multiple_of(16)
-                {
-                    x
-                } else {
-                    x_owned = x.force_contiguous()?;
-                    &x_owned
-                };
+                let x_ref =
+                    if x.is_contiguous() && (x.layout().start_offset() * esz).is_multiple_of(16) {
+                        x
+                    } else {
+                        x_owned = x.force_contiguous()?;
+                        &x_owned
+                    };
                 let (wst, _) = self.data.storage_and_layout();
                 let (xst, xl) = x_ref.storage_and_layout();
                 if let (crate::Storage::Cuda(ws), crate::Storage::Cuda(xs)) = (&*wst, &*xst) {
@@ -1668,7 +1715,10 @@ impl NvfpWeight {
             bail!("NvfpWeight::fused_gate_up_silu: rank-0 input");
         }
         let k = *x_dims.last().unwrap();
-        if k != self.layout.cols || self.layout.cols != up.layout.cols || self.layout.rows != up.layout.rows {
+        if k != self.layout.cols
+            || self.layout.cols != up.layout.cols
+            || self.layout.rows != up.layout.rows
+        {
             bail!(
                 "NvfpWeight::fused_gate_up_silu: incompatible shapes self=({}, {}), up=({}, {}), k={k}",
                 self.layout.rows,
@@ -1694,14 +1744,13 @@ impl NvfpWeight {
             if let Device::Cuda(dev) = self.data.device() {
                 let esz = in_dtype.size_in_bytes();
                 let x_owned;
-                let x_ref = if x.is_contiguous()
-                    && (x.layout().start_offset() * esz).is_multiple_of(16)
-                {
-                    x
-                } else {
-                    x_owned = x.force_contiguous()?;
-                    &x_owned
-                };
+                let x_ref =
+                    if x.is_contiguous() && (x.layout().start_offset() * esz).is_multiple_of(16) {
+                        x
+                    } else {
+                        x_owned = x.force_contiguous()?;
+                        &x_owned
+                    };
                 let (gst, _) = self.data.storage_and_layout();
                 let (ust, _) = up.data.storage_and_layout();
                 let (xst, xl) = x_ref.storage_and_layout();
@@ -1853,8 +1902,17 @@ mod tests {
             assert!(diff < 1e-5, "{fmt:?} forward vs dequant diff {diff}");
 
             let y_orig = x.matmul(&w.t()?)?;
-            let rel = (&y_q - &y_orig)?.sqr()?.sum_all()?.to_scalar::<f32>()?.sqrt()
-                / y_orig.sqr()?.sum_all()?.to_scalar::<f32>()?.sqrt().max(1e-6);
+            let rel = (&y_q - &y_orig)?
+                .sqr()?
+                .sum_all()?
+                .to_scalar::<f32>()?
+                .sqrt()
+                / y_orig
+                    .sqr()?
+                    .sum_all()?
+                    .to_scalar::<f32>()?
+                    .sqrt()
+                    .max(1e-6);
             assert!(rel < max_rel, "{fmt:?} relative error {rel} >= {max_rel}");
         }
         Ok(())
@@ -1910,17 +1968,27 @@ mod tests {
         let w_data: Vec<f32> = (0..r2 * c2)
             .map(|i| {
                 let v = (((i * 41 + 3) % 97) as f32 - 48.0) * 0.015;
-                if i % 64 == 0 { v * 8.0 } else { v }
+                if i % 64 == 0 {
+                    v * 8.0
+                } else {
+                    v
+                }
             })
             .collect();
-        let imp: Vec<f32> = (0..c2).map(|c| if c % 4 == 0 { 100.0 } else { 1.0 }).collect();
+        let imp: Vec<f32> = (0..c2)
+            .map(|c| if c % 4 == 0 { 100.0 } else { 1.0 })
+            .collect();
         let w = Tensor::from_vec(w_data.clone(), (r2, c2), &Device::Cpu)?;
         for fmt in [NvfpFormat::Nvfp4, NvfpFormat::Nvfp8] {
             let plain = NvfpWeight::quantize(&w, fmt)?.dequantize_to(DType::F32)?;
-            let iw_unif = NvfpWeight::quantize_with_importance(&w, fmt, None)?
-                .dequantize_to(DType::F32)?;
+            let iw_unif =
+                NvfpWeight::quantize_with_importance(&w, fmt, None)?.dequantize_to(DType::F32)?;
             let err_plain = (&plain - &w)?.sqr()?.sum_all()?.to_scalar::<f32>()?.sqrt();
-            let err_unif = (&iw_unif - &w)?.sqr()?.sum_all()?.to_scalar::<f32>()?.sqrt();
+            let err_unif = (&iw_unif - &w)?
+                .sqr()?
+                .sum_all()?
+                .to_scalar::<f32>()?
+                .sqrt();
             assert!(
                 err_unif <= err_plain * 1.01,
                 "{fmt:?}: uniform iw {err_unif} worse than absmax {err_plain}"
@@ -1989,18 +2057,32 @@ mod tests {
         let y_ref = x_t.matmul(&w_t.t()?)?;
 
         let base4 = encode_nvfp4_rows(&w_data, cols, Some(&diag_imp))?.to_weight(&Device::Cpu)?;
-        let gptq4 = encode_nvfp4_rows_gptq(&w_data, cols, block_dim, &h_blocks)?.to_weight(&Device::Cpu)?;
-        let err_base4 = (&base4.forward(&x_t)? - &y_ref)?.sqr()?.sum_all()?.to_scalar::<f32>()?;
-        let err_gptq4 = (&gptq4.forward(&x_t)? - &y_ref)?.sqr()?.sum_all()?.to_scalar::<f32>()?;
+        let gptq4 =
+            encode_nvfp4_rows_gptq(&w_data, cols, block_dim, &h_blocks)?.to_weight(&Device::Cpu)?;
+        let err_base4 = (&base4.forward(&x_t)? - &y_ref)?
+            .sqr()?
+            .sum_all()?
+            .to_scalar::<f32>()?;
+        let err_gptq4 = (&gptq4.forward(&x_t)? - &y_ref)?
+            .sqr()?
+            .sum_all()?
+            .to_scalar::<f32>()?;
         assert!(
             err_gptq4 < err_base4 * 0.9,
             "NVFP4 GPTQ did not beat baseline significantly: gptq={err_gptq4} vs base={err_base4}"
         );
 
         let base8 = encode_nvfp8_rows(&w_data, cols, Some(&diag_imp))?.to_weight(&Device::Cpu)?;
-        let gptq8 = encode_nvfp8_rows_gptq(&w_data, cols, block_dim, &h_blocks)?.to_weight(&Device::Cpu)?;
-        let err_base8 = (&base8.forward(&x_t)? - &y_ref)?.sqr()?.sum_all()?.to_scalar::<f32>()?;
-        let err_gptq8 = (&gptq8.forward(&x_t)? - &y_ref)?.sqr()?.sum_all()?.to_scalar::<f32>()?;
+        let gptq8 =
+            encode_nvfp8_rows_gptq(&w_data, cols, block_dim, &h_blocks)?.to_weight(&Device::Cpu)?;
+        let err_base8 = (&base8.forward(&x_t)? - &y_ref)?
+            .sqr()?
+            .sum_all()?
+            .to_scalar::<f32>()?;
+        let err_gptq8 = (&gptq8.forward(&x_t)? - &y_ref)?
+            .sqr()?
+            .sum_all()?
+            .to_scalar::<f32>()?;
         assert!(
             err_gptq8 <= err_base8,
             "NVFP8 GPTQ worse than baseline: gptq={err_gptq8} vs base={err_base8}"
@@ -2048,10 +2130,14 @@ mod tests {
                     } else {
                         1e-4
                     };
-                    assert!(rel < tol, "{fmt:?} ({rows}x{cols}) CUDA M={m} rel_err={rel} >= {tol}");
+                    assert!(
+                        rel < tol,
+                        "{fmt:?} ({rows}x{cols}) CUDA M={m} rel_err={rel} >= {tol}"
+                    );
 
                     if m <= 8 {
-                        let gc = crate::decoder_ops::silu_mul(&qc.forward(&xc)?, &uc.forward(&xc)?)?;
+                        let gc =
+                            crate::decoder_ops::silu_mul(&qc.forward(&xc)?, &uc.forward(&xc)?)?;
                         let gg = qg.fused_gate_up_silu(&ug, &xg)?.to_device(&cpu)?;
                         let gnum = (&gg - &gc)?.sqr()?.sum_all()?.to_scalar::<f32>()?.sqrt();
                         let gden = gc.sqr()?.sum_all()?.to_scalar::<f32>()?.sqrt().max(1e-6);

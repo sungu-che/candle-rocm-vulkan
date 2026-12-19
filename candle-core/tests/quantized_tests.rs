@@ -145,7 +145,8 @@ fn quantized_matmul(device: &Device) -> Result<()> {
             ]
         ),
         Device::Rocm(_) => {
-            let w = quantized::QTensor::quantize(&tensor_rhs.t()?, GgmlDType::Q4_0)?.dequantize(device)?;
+            let w = quantized::QTensor::quantize(&tensor_rhs.t()?, GgmlDType::Q4_0)?
+                .dequantize(device)?;
             let expected = lhs.matmul(&w.t()?)?;
             let diff = (&res - &expected)?.abs()?.max_all()?.to_vec0::<f32>()?;
             assert!(diff < 1.0, "rocm qmatmul diff {diff}");
@@ -215,7 +216,8 @@ fn quantized_matmul_neg(device: &Device) -> Result<()> {
             ]
         ),
         Device::Rocm(_) => {
-            let w = quantized::QTensor::quantize(&tensor_rhs.t()?, GgmlDType::Q4_0)?.dequantize(device)?;
+            let w = quantized::QTensor::quantize(&tensor_rhs.t()?, GgmlDType::Q4_0)?
+                .dequantize(device)?;
             let expected = lhs.matmul(&w.t()?)?;
             let diff = (&res - &expected)?.abs()?.max_all()?.to_vec0::<f32>()?;
             assert!(diff < 1.0, "rocm qmatmul diff {diff}");
@@ -1893,7 +1895,17 @@ fn w8a16_generic(dev: &Device) -> Result<()> {
         GgmlDType::F16,
         GgmlDType::BF16,
     ] {
-        w8_check_forward_exact(dev, &label, wtype, n, k, &[1, 3, 8, 9, 40], 1 << 20, 64, false)?;
+        w8_check_forward_exact(
+            dev,
+            &label,
+            wtype,
+            n,
+            k,
+            &[1, 3, 8, 9, 40],
+            1 << 20,
+            64,
+            false,
+        )?;
         // `dequantize_to` on the device against the CPU dequantization: bit exact on CPU / Metal
         // and for the direct CUDA kernels, otherwise within one ulp of the target dtype (or of
         // f32 at the weight scale, for kernels that contract the k-quant `d * q - m` to an FMA).
@@ -1909,7 +1921,10 @@ fn w8a16_generic(dev: &Device) -> Result<()> {
             assert!(got.device().same_device(dev));
             let a = w8_bits(&got.to_device(&Device::Cpu)?)?;
             let b = w8_bits(&want)?;
-            let af = got.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?;
+            let af = got
+                .to_device(&Device::Cpu)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?;
             let bf = want.to_dtype(DType::F32)?.flatten_all()?;
             let (af, bf) = (af.to_vec1::<f32>()?, bf.to_vec1::<f32>()?);
             let mut differ = 0;
@@ -2284,7 +2299,11 @@ fn w8a16_dequantize_and_forward_exact_rocm() -> Result<()> {
             let got = q_gpu.dequantize_to(dtype, dev)?;
             assert_eq!(got.dtype(), dtype);
             assert!(got.device().is_rocm());
-            assert_eq!(w8_bits(&got)?, w8_bits(&want)?, "rocm {wtype:?} -> {dtype:?}");
+            assert_eq!(
+                w8_bits(&got)?,
+                w8_bits(&want)?,
+                "rocm {wtype:?} -> {dtype:?}"
+            );
             let rows = q_gpu.dequantize_rows_to(17, 43, dtype, dev)?;
             assert_eq!(w8_bits(&rows)?, w8_bits(&want.narrow(0, 17, 43)?)?);
         }
@@ -2314,8 +2333,8 @@ fn w8a16_dequantize_and_forward_exact_rocm() -> Result<()> {
         GgmlDType::Q6K,
     ] {
         let q_moe = quantized::QTensor::quantize_onto(&w_moe, wt, dev)?;
-        let moe_ref = quantized::QTensor::quantize(&w_moe, wt)?
-            .indexed_moe_forward(&x_cpu, &ids_cpu)?;
+        let moe_ref =
+            quantized::QTensor::quantize(&w_moe, wt)?.indexed_moe_forward(&x_cpu, &ids_cpu)?;
         for dt in [DType::F32, DType::F16, DType::BF16] {
             let x_dev = x_cpu.to_device(dev)?.to_dtype(dt)?;
             let moe_gpu = q_moe
@@ -2328,8 +2347,14 @@ fn w8a16_dequantize_and_forward_exact_rocm() -> Result<()> {
                 DType::BF16 => 8e-2,
                 _ => 1e-3,
             };
-            let moe_diff = (&moe_gpu - &moe_ref)?.abs()?.max_all()?.to_scalar::<f32>()?;
-            assert!(moe_diff <= tol, "rocm indexed_moe {wt:?} {dt:?} diff {moe_diff}");
+            let moe_diff = (&moe_gpu - &moe_ref)?
+                .abs()?
+                .max_all()?
+                .to_scalar::<f32>()?;
+            assert!(
+                moe_diff <= tol,
+                "rocm indexed_moe {wt:?} {dt:?} diff {moe_diff}"
+            );
         }
     }
     // Non-contiguous ids on fallback format (Q2K) must not panic or mis-index (`Q2-F02`)
@@ -2366,8 +2391,7 @@ fn w8a16_dequantize_and_forward_exact_rocm() -> Result<()> {
                 let logits_ref = q_lm
                     .forward_exact(&h_f32)?
                     .broadcast_add(&b_lm.unsqueeze(0)?)?;
-                let out_b =
-                    candle_core::lm_head::logits_argmax_cs(&logits_ref, None, None, None)?;
+                let out_b = candle_core::lm_head::logits_argmax_cs(&logits_ref, None, None, None)?;
                 assert_eq!(
                     out_q.ids.to_vec1::<u32>()?,
                     out_b.ids.to_vec1::<u32>()?,
@@ -2382,7 +2406,10 @@ fn w8a16_dequantize_and_forward_exact_rocm() -> Result<()> {
     for fmt in [quantized::NvfpFormat::Nvfp4, quantized::NvfpFormat::Nvfp8] {
         let nw_cpu = quantized::NvfpWeight::quantize_onto(&w_nv, fmt, &Device::Cpu)?;
         let nw_gpu = quantized::NvfpWeight::quantize_onto(&w_nv, fmt, dev)?;
-        let dq_cpu = nw_cpu.dequantize_to(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+        let dq_cpu = nw_cpu
+            .dequantize_to(DType::F32)?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
         let dq_gpu = nw_gpu
             .dequantize_to(DType::F32)?
             .to_device(&Device::Cpu)?
@@ -2408,7 +2435,10 @@ fn w8a16_dequantize_and_forward_exact_rocm() -> Result<()> {
                     _ => 1e-4,
                 };
                 let diff = (&y_gpu - &y_ref)?.abs()?.max_all()?.to_scalar::<f32>()?;
-                assert!(diff <= tol, "rocm {fmt:?} forward m={m} dt={dt:?} diff {diff}");
+                assert!(
+                    diff <= tol,
+                    "rocm {fmt:?} forward m={m} dt={dt:?} diff {diff}"
+                );
             }
         }
     }
@@ -2417,35 +2447,60 @@ fn w8a16_dequantize_and_forward_exact_rocm() -> Result<()> {
     let a = Tensor::randn(0f32, 0.5, (3, 128), &Device::Cpu)?;
     let b = Tensor::randn(0f32, 0.5, (128, 96), &Device::Cpu)?;
     let g_ref = a.matmul(&b)?;
-    let g_gpu = a.to_device(dev)?.matmul(&b.to_device(dev)?)?.to_device(&Device::Cpu)?;
+    let g_gpu = a
+        .to_device(dev)?
+        .matmul(&b.to_device(dev)?)?
+        .to_device(&Device::Cpu)?;
     assert!((&g_ref - &g_gpu)?.abs()?.max_all()?.to_scalar::<f32>()? <= 1e-3);
 
     let c_in = Tensor::randn(0f32, 1.0, (2, 4, 15), &Device::Cpu)?;
     let c_k = Tensor::randn(0f32, 1.0, (6, 4, 3), &Device::Cpu)?;
     let c1_ref = c_in.conv1d(&c_k, 1, 1, 1, 1)?;
-    let c1_gpu = c_in.to_device(dev)?.conv1d(&c_k.to_device(dev)?, 1, 1, 1, 1)?.to_device(&Device::Cpu)?;
+    let c1_gpu = c_in
+        .to_device(dev)?
+        .conv1d(&c_k.to_device(dev)?, 1, 1, 1, 1)?
+        .to_device(&Device::Cpu)?;
     assert!((&c1_ref - &c1_gpu)?.abs()?.max_all()?.to_scalar::<f32>()? <= 1e-4);
 
     let ct_k = Tensor::randn(0f32, 1.0, (4, 6, 3), &Device::Cpu)?;
     let ct_ref = c_in.conv_transpose1d(&ct_k, 1, 0, 2, 1, 1)?;
-    let ct_gpu = c_in.to_device(dev)?.conv_transpose1d(&ct_k.to_device(dev)?, 1, 0, 2, 1, 1)?.to_device(&Device::Cpu)?;
+    let ct_gpu = c_in
+        .to_device(dev)?
+        .conv_transpose1d(&ct_k.to_device(dev)?, 1, 0, 2, 1, 1)?
+        .to_device(&Device::Cpu)?;
     assert!((&ct_ref - &ct_gpu)?.abs()?.max_all()?.to_scalar::<f32>()? <= 1e-4);
 
     let p_in = Tensor::randn(0f32, 1.0, (1, 3, 8, 8), &Device::Cpu)?;
     let ap_ref = p_in.avg_pool2d(2)?;
-    let ap_gpu = p_in.to_device(dev)?.avg_pool2d(2)?.to_device(&Device::Cpu)?;
+    let ap_gpu = p_in
+        .to_device(dev)?
+        .avg_pool2d(2)?
+        .to_device(&Device::Cpu)?;
     assert!((&ap_ref - &ap_gpu)?.abs()?.max_all()?.to_scalar::<f32>()? <= 1e-5);
     let mp_ref = p_in.max_pool2d(2)?;
-    let mp_gpu = p_in.to_device(dev)?.max_pool2d(2)?.to_device(&Device::Cpu)?;
+    let mp_gpu = p_in
+        .to_device(dev)?
+        .max_pool2d(2)?
+        .to_device(&Device::Cpu)?;
     assert!((&mp_ref - &mp_gpu)?.abs()?.max_all()?.to_scalar::<f32>()? <= 1e-5);
 
     let u_ref = c_in.upsample_nearest1d(30)?;
-    let u_gpu = c_in.to_device(dev)?.upsample_nearest1d(30)?.to_device(&Device::Cpu)?;
-    assert_eq!((&u_ref - &u_gpu)?.abs()?.max_all()?.to_scalar::<f32>()?, 0.0);
+    let u_gpu = c_in
+        .to_device(dev)?
+        .upsample_nearest1d(30)?
+        .to_device(&Device::Cpu)?;
+    assert_eq!(
+        (&u_ref - &u_gpu)?.abs()?.max_all()?.to_scalar::<f32>()?,
+        0.0
+    );
 
     let s_in = Tensor::randn(0f32, 1.0, (4, 17), &Device::Cpu)?;
     let s_ref = s_in.arg_sort_last_dim(true)?.to_vec2::<u32>()?;
-    let s_gpu = s_in.to_device(dev)?.arg_sort_last_dim(true)?.to_device(&Device::Cpu)?.to_vec2::<u32>()?;
+    let s_gpu = s_in
+        .to_device(dev)?
+        .arg_sort_last_dim(true)?
+        .to_device(&Device::Cpu)?
+        .to_vec2::<u32>()?;
     assert_eq!(s_ref, s_gpu);
     Ok(())
 }
@@ -2532,7 +2587,8 @@ fn w8a16_cuda_moe_lm_head_and_nvfp() -> Result<()> {
         }
         // Non-contiguous ids & unaligned narrow x view on F16 W8A16 path:
         if wt == GgmlDType::Q4K {
-            let x_wide = Tensor::randn(0f32, 0.4, (topk, batch + 2, k_moe), &dev)?.to_dtype(DType::F16)?;
+            let x_wide =
+                Tensor::randn(0f32, 0.4, (topk, batch + 2, k_moe), &dev)?.to_dtype(DType::F16)?;
             let x_unaligned = x_wide.narrow(1, 1, batch)?; // [topk=2, batch=3, k]
             let got = q_gpu
                 .indexed_moe_forward(&x_unaligned, &ids_t_gpu)?
@@ -2567,8 +2623,7 @@ fn w8a16_cuda_moe_lm_head_and_nvfp() -> Result<()> {
                 let logits_ref = q_lm
                     .forward_exact(&h_f32)?
                     .broadcast_add(&b_lm.unsqueeze(0)?)?;
-                let out_b =
-                    candle_core::lm_head::logits_argmax_cs(&logits_ref, None, None, None)?;
+                let out_b = candle_core::lm_head::logits_argmax_cs(&logits_ref, None, None, None)?;
                 assert_eq!(
                     out_q.ids.to_vec1::<u32>()?,
                     out_b.ids.to_vec1::<u32>()?,
@@ -2592,7 +2647,11 @@ fn w8a16_cuda_moe_lm_head_and_nvfp() -> Result<()> {
         let nw_cpu = quantized::NvfpWeight::quantize_onto(&w_nv, fmt, &Device::Cpu)?;
         let nw_gpu = quantized::NvfpWeight::quantize_onto(&w_nv, fmt, &dev)?;
         for dt in [DType::F32, DType::F16, DType::BF16] {
-            let dq_cpu = nw_cpu.dequantize_to(dt)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+            let dq_cpu = nw_cpu
+                .dequantize_to(dt)?
+                .to_dtype(DType::F32)?
+                .flatten_all()?
+                .to_vec1::<f32>()?;
             let dq_gpu = nw_gpu
                 .dequantize_to(dt)?
                 .to_device(&Device::Cpu)?
@@ -2628,7 +2687,10 @@ fn w8a16_cuda_moe_lm_head_and_nvfp() -> Result<()> {
                     _ => 1e-4,
                 };
                 let diff = (&y_gpu - &y_ref)?.abs()?.max_all()?.to_scalar::<f32>()?;
-                assert!(diff <= tol, "cuda {fmt:?} forward m={m} dt={dt:?} diff {diff}");
+                assert!(
+                    diff <= tol,
+                    "cuda {fmt:?} forward m={m} dt={dt:?} diff {diff}"
+                );
             }
         }
     }
@@ -2723,12 +2785,18 @@ fn lm_head_cuda_tie_and_cs_boundary_contract() -> Result<()> {
         let w_gpu = w_cpu.to_device(&dev)?;
         let q_gpu = quantized::QTensor::quantize_onto(&w_cpu, GgmlDType::Q8_0, &dev)?;
 
-        let out_dense =
-            candle_core::lm_head::fused_linear_argmax_cs(&h, &w_gpu, None, None, None)?;
-        let out_quant =
-            candle_core::lm_head::fused_quant_argmax_cs(&h, &q_gpu, None, None, None)?;
-        assert_eq!(out_dense.ids.to_vec1::<u32>()?, vec![3u32], "dense tie V={v}");
-        assert_eq!(out_quant.ids.to_vec1::<u32>()?, vec![3u32], "quant tie V={v}");
+        let out_dense = candle_core::lm_head::fused_linear_argmax_cs(&h, &w_gpu, None, None, None)?;
+        let out_quant = candle_core::lm_head::fused_quant_argmax_cs(&h, &q_gpu, None, None, None)?;
+        assert_eq!(
+            out_dense.ids.to_vec1::<u32>()?,
+            vec![3u32],
+            "dense tie V={v}"
+        );
+        assert_eq!(
+            out_quant.ids.to_vec1::<u32>()?,
+            vec![3u32],
+            "quant tie V={v}"
+        );
 
         // 1-ULP near-tie: index v-1 is 1 ULP larger than 4.0 -> must pick v-1.
         let mut w_ulp = vec![0.0f32; v * k];
@@ -2762,13 +2830,8 @@ fn lm_head_cuda_tie_and_cs_boundary_contract() -> Result<()> {
         w_rest_bound: 3.5,
         b_rest_max: 0.0,
     };
-    let res_trig = candle_core::lm_head::fused_quant_argmax_cs(
-        &h,
-        &q_gpu,
-        None,
-        None,
-        Some(&guard_trigger),
-    )?;
+    let res_trig =
+        candle_core::lm_head::fused_quant_argmax_cs(&h, &q_gpu, None, None, Some(&guard_trigger))?;
     let res_safe =
         candle_core::lm_head::fused_quant_argmax_cs(&h, &q_gpu, None, None, Some(&guard_safe))?;
     assert_eq!(res_trig.rescue_mask.unwrap().to_vec1::<u8>()?, vec![1u8]);

@@ -37,7 +37,9 @@ fn load_q8_tensor_checked(
     device: &Device,
 ) -> Result<Arc<QTensor>> {
     if cols == 0 || !cols.is_multiple_of(QK8_0) {
-        bail!("load_q8_tensor_checked({name}): cols ({cols}) must be a positive multiple of {QK8_0}");
+        bail!(
+            "load_q8_tensor_checked({name}): cols ({cols}) must be a positive multiple of {QK8_0}"
+        );
     }
     let view = st.load(name, &Device::Cpu)?;
     let raw_bytes = view.flatten_all()?.to_vec1::<u8>()?;
@@ -52,7 +54,8 @@ fn load_q8_tensor_checked(
     // Guarantee >= 2-byte alignment for `as_t_slice::<BlockQ8_0>` inside `QStorage::from_data`.
     let n_u16 = expected_bytes.div_ceil(2);
     let mut aligned = vec![0u16; n_u16];
-    let dst = unsafe { std::slice::from_raw_parts_mut(aligned.as_mut_ptr() as *mut u8, expected_bytes) };
+    let dst =
+        unsafe { std::slice::from_raw_parts_mut(aligned.as_mut_ptr() as *mut u8, expected_bytes) };
     dst.copy_from_slice(&raw_bytes);
     let qstorage = QStorage::from_data(Cow::Borrowed(dst), device, GgmlDType::Q8_0)?;
     Ok(Arc::new(QTensor::new(qstorage, (rows, cols))?))
@@ -105,20 +108,20 @@ impl PackedProjWeight {
 /// Output slices of [`PackedSyntaxHead::forward_words`] for `[B, W, D_in]` input.
 #[derive(Clone, Debug)]
 pub struct PackedWordOutputs {
-    pub p_head: Tensor,      // [B, W, 256]
-    pub p_mod: Tensor,       // [B, W, 256]
-    pub aux_polar: Tensor,   // [B, W, 16]
-    pub aux_clause: Tensor,  // [B, W, 16]
-    pub q_arc: Tensor,       // [B, W, 64]
-    pub k_arc: Tensor,       // [B, W, 64]
-    pub q_rel: Tensor,       // [B, W, 64]
-    pub k_rel: Tensor,       // [B, W, 64]
-    pub upos_8: Tensor,      // [B, W, 8]
-    pub role_6: Tensor,      // [B, W, 6]
-    pub lemma_op_8: Tensor,  // [B, W, 8]
-    pub clause_4: Tensor,    // [B, W, 4]
-    pub polarity_3: Tensor,  // [B, W, 3]
-    pub bio_2: Tensor,       // [B, W, 2]
+    pub p_head: Tensor,     // [B, W, 256]
+    pub p_mod: Tensor,      // [B, W, 256]
+    pub aux_polar: Tensor,  // [B, W, 16]
+    pub aux_clause: Tensor, // [B, W, 16]
+    pub q_arc: Tensor,      // [B, W, 64]
+    pub k_arc: Tensor,      // [B, W, 64]
+    pub q_rel: Tensor,      // [B, W, 64]
+    pub k_rel: Tensor,      // [B, W, 64]
+    pub upos_8: Tensor,     // [B, W, 8]
+    pub role_6: Tensor,     // [B, W, 6]
+    pub lemma_op_8: Tensor, // [B, W, 8]
+    pub clause_4: Tensor,   // [B, W, 4]
+    pub polarity_3: Tensor, // [B, W, 3]
+    pub bio_2: Tensor,      // [B, W, 2]
 }
 
 #[derive(Clone)]
@@ -147,11 +150,16 @@ impl PackedSyntaxHead {
         let st = MmapedSafetensors::new(path)?;
         let names: Vec<String> = st.tensors().into_iter().map(|(n, _)| n).collect();
         let w_packed = if names.iter().any(|n| n == "head.w_packed.q8_0") {
-            let qtensor = load_q8_tensor_checked(&st, "head.w_packed.q8_0", PACKED_OUT_DIM, d_in, device)?;
+            let qtensor =
+                load_q8_tensor_checked(&st, "head.w_packed.q8_0", PACKED_OUT_DIM, d_in, device)?;
             let qmm = QMatMul::from_arc(qtensor.clone())?;
             PackedProjWeight::QuantQ8(qtensor, qmm)
         } else if names.iter().any(|n| n == "head.w_packed.bf16") {
-            let dt = if device.is_cpu() { DType::F32 } else { DType::BF16 };
+            let dt = if device.is_cpu() {
+                DType::F32
+            } else {
+                DType::BF16
+            };
             PackedProjWeight::Dense(st.load("head.w_packed.bf16", device)?.to_dtype(dt)?)
         } else {
             PackedProjWeight::Dense(st.load("head.w_packed", device)?.to_dtype(DType::F32)?)
@@ -187,7 +195,9 @@ impl PackedSyntaxHead {
                 .to_dtype(DType::F32)?
                 .reshape((1, 1, BIAFFINE_RANK))?,
             arc_rel_bias,
-            deprel_u: st.load("head.deprel_biaffine", device)?.to_dtype(DType::F32)?,
+            deprel_u: st
+                .load("head.deprel_biaffine", device)?
+                .to_dtype(DType::F32)?,
             calib_scalars,
             device: device.clone(),
         })
@@ -201,7 +211,10 @@ impl PackedSyntaxHead {
     pub fn forward_words(&self, x_bwd: &Tensor) -> Result<PackedWordOutputs> {
         let (b, w, d) = x_bwd.dims3()?;
         if d != self.d_in {
-            bail!("PackedSyntaxHead: expected input dim {}, got {d}", self.d_in);
+            bail!(
+                "PackedSyntaxHead: expected input dim {}, got {d}",
+                self.d_in
+            );
         }
         let flat = x_bwd.reshape((b * w, d))?;
         let proj = self
@@ -258,7 +271,11 @@ impl PackedSyntaxHead {
     ) -> Result<Vec<Vec<[f32; NUM_DEPREL]>>> {
         let (b, w, r) = q_rel.dims3()?;
         if heads.len() != b {
-            bail!("score_deprel_for_heads: batch {} != heads {}", b, heads.len());
+            bail!(
+                "score_deprel_for_heads: batch {} != heads {}",
+                b,
+                heads.len()
+            );
         }
         let q_cpu = q_rel.to_device(&Device::Cpu)?.to_dtype(DType::F32)?;
         let k_cpu = k_rel.to_device(&Device::Cpu)?.to_dtype(DType::F32)?;
@@ -344,7 +361,8 @@ impl StaticNmsEncoder {
             .load("stem.subword_gate.weight", device)?
             .to_dtype(DType::F32)?;
         let d_model = subword_gate.dim(0)?;
-        let vocab_q8 = load_q8_tensor_checked(&st, "vocab.table.q8_0", vocab_size, d_model, device)?;
+        let vocab_q8 =
+            load_q8_tensor_checked(&st, "vocab.table.q8_0", vocab_size, d_model, device)?;
         let oov_char_scale = st.load("oov.char_scale", device)?.to_dtype(DType::F32)?;
         let beta_v = st
             .load("oov.gate_beta", &Device::Cpu)?
@@ -354,10 +372,14 @@ impl StaticNmsEncoder {
             bail!("StaticNmsEncoder: oov.gate_beta len {} != 4", beta_v.len());
         }
         let gate_beta = [beta_v[0], beta_v[1], beta_v[2], beta_v[3]];
-        let dw_weight = st.load("conv.dw_taps.weight", device)?.to_dtype(DType::F32)?;
+        let dw_weight = st
+            .load("conv.dw_taps.weight", device)?
+            .to_dtype(DType::F32)?;
         let dw_bias = st.load("conv.dw_taps.bias", device)?.to_dtype(DType::F32)?;
         let local_gate = st.load("conv.local_gate", device)?.to_dtype(DType::F32)?;
-        let rms_weight = st.load("conv.rms_norm.weight", device)?.to_dtype(DType::F32)?;
+        let rms_weight = st
+            .load("conv.rms_norm.weight", device)?
+            .to_dtype(DType::F32)?;
         drop(st);
         let head = PackedSyntaxHead::load_mmap(path, d_model, device)?;
         Ok(Self {

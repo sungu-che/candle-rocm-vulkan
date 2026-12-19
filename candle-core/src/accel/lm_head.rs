@@ -315,12 +315,7 @@ impl CpuTop2Stats {
         self.m2 += delta * (vf - self.mean);
     }
 
-    fn finish(
-        self,
-        core_ids: Option<&[u32]>,
-        upper: Option<f32>,
-        guard_top2: bool,
-    ) -> BankTop2Row {
+    fn finish(self, core_ids: Option<&[u32]>, upper: Option<f32>, guard_top2: bool) -> BankTop2Row {
         let remap = |idx: u32| match core_ids {
             Some(c) if (idx as usize) < c.len() => c[idx as usize],
             _ => idx,
@@ -479,6 +474,9 @@ mod tests {
         assert_eq!(plan_stage1(1, 151_936).kind, Stage1Kind::Decode1);
         assert_eq!(plan_stage1(8, 151_936).kind, Stage1Kind::Decode8);
         assert_eq!(plan_stage1(9, 151_936).kind, Stage1Kind::Prefill);
-        assert_eq!(plan_stage1(64, 15_003).n_tiles, 15_003usize.div_ceil(64) as u32);
+        assert_eq!(
+            plan_stage1(64, 15_003).n_tiles,
+            15_003usize.div_ceil(64) as u32
+        );
     }
 }

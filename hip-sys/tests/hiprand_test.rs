@@ -33,7 +33,9 @@ fn hipcc() -> std::path::PathBuf {
     let exe = if cfg!(windows) { "hipcc.exe" } else { "hipcc" };
     for var in ["ROCM_PATH", "HIP_PATH"] {
         if let Ok(root) = std::env::var(var) {
-            let p = std::path::Path::new(root.trim().trim_matches('"')).join("bin").join(exe);
+            let p = std::path::Path::new(root.trim().trim_matches('"'))
+                .join("bin")
+                .join(exe);
             if p.is_file() {
                 return p;
             }
@@ -85,14 +87,18 @@ fn load_function(hsaco: &std::path::Path, name: &str) -> hipFunction_t {
 
 #[test]
 fn test_rng_uniform() {
-    unsafe { hipSetDevice(0); }
+    unsafe {
+        hipSetDevice(0);
+    }
     let hsaco = compile_rng_kernel();
     let func = load_function(&hsaco, "rng_uniform_f32");
 
     let n: u32 = 1024;
     let bytes = n as usize * std::mem::size_of::<f32>();
     let mut d_out: *mut std::ffi::c_void = ptr::null_mut();
-    unsafe { hipMalloc(&mut d_out, bytes); }
+    unsafe {
+        hipMalloc(&mut d_out, bytes);
+    }
 
     let seed: u64 = 42;
     let offset: u64 = 0;
@@ -110,8 +116,17 @@ fn test_rng_uniform() {
 
     unsafe {
         let err = hipModuleLaunchKernel(
-            func, grid_size, 1, 1, block_size, 1, 1,
-            0, ptr::null_mut(), params.as_mut_ptr(), ptr::null_mut(),
+            func,
+            grid_size,
+            1,
+            1,
+            block_size,
+            1,
+            1,
+            0,
+            ptr::null_mut(),
+            params.as_mut_ptr(),
+            ptr::null_mut(),
         );
         assert_eq!(err, HIP_SUCCESS, "kernel launch failed");
         hipDeviceSynchronize();
@@ -121,14 +136,18 @@ fn test_rng_uniform() {
     unsafe {
         hipMemcpy(
             result.as_mut_ptr() as *mut _,
-            d_out, bytes,
+            d_out,
+            bytes,
             hipMemcpyKind::hipMemcpyDeviceToHost,
         );
         hipFree(d_out);
     }
 
     for (i, &v) in result.iter().enumerate() {
-        assert!(v > 0.0 && v <= 1.0, "Uniform value out of range at {i}: {v}");
+        assert!(
+            v > 0.0 && v <= 1.0,
+            "Uniform value out of range at {i}: {v}"
+        );
     }
 
     // Basic statistical check: mean should be near 0.5
@@ -141,14 +160,18 @@ fn test_rng_uniform() {
 
 #[test]
 fn test_rng_normal() {
-    unsafe { hipSetDevice(0); }
+    unsafe {
+        hipSetDevice(0);
+    }
     let hsaco = compile_rng_kernel();
     let func = load_function(&hsaco, "rng_normal_f32");
 
     let n: u32 = 4096;
     let bytes = n as usize * std::mem::size_of::<f32>();
     let mut d_out: *mut std::ffi::c_void = ptr::null_mut();
-    unsafe { hipMalloc(&mut d_out, bytes); }
+    unsafe {
+        hipMalloc(&mut d_out, bytes);
+    }
 
     let seed: u64 = 42;
     let offset: u64 = 0;
@@ -169,8 +192,17 @@ fn test_rng_normal() {
 
     unsafe {
         let err = hipModuleLaunchKernel(
-            func, grid_size, 1, 1, block_size, 1, 1,
-            0, ptr::null_mut(), params.as_mut_ptr(), ptr::null_mut(),
+            func,
+            grid_size,
+            1,
+            1,
+            block_size,
+            1,
+            1,
+            0,
+            ptr::null_mut(),
+            params.as_mut_ptr(),
+            ptr::null_mut(),
         );
         assert_eq!(err, HIP_SUCCESS, "kernel launch failed");
         hipDeviceSynchronize();
@@ -180,7 +212,8 @@ fn test_rng_normal() {
     unsafe {
         hipMemcpy(
             result.as_mut_ptr() as *mut _,
-            d_out, bytes,
+            d_out,
+            bytes,
             hipMemcpyKind::hipMemcpyDeviceToHost,
         );
         hipFree(d_out);
@@ -198,7 +231,9 @@ fn test_rng_normal() {
 
 #[test]
 fn test_rng_seeded_reproducibility() {
-    unsafe { hipSetDevice(0); }
+    unsafe {
+        hipSetDevice(0);
+    }
     let hsaco = compile_rng_kernel();
     let func = load_function(&hsaco, "rng_uniform_f32");
 
@@ -211,7 +246,9 @@ fn test_rng_seeded_reproducibility() {
     let generate = |seed: u64| -> Vec<f32> {
         let offset: u64 = 0;
         let mut d_out: *mut std::ffi::c_void = ptr::null_mut();
-        unsafe { hipMalloc(&mut d_out, bytes); }
+        unsafe {
+            hipMalloc(&mut d_out, bytes);
+        }
 
         let mut params: [*mut std::ffi::c_void; 4] = [
             &mut d_out as *mut _ as *mut _,
@@ -222,8 +259,17 @@ fn test_rng_seeded_reproducibility() {
 
         unsafe {
             hipModuleLaunchKernel(
-                func, grid_size, 1, 1, block_size, 1, 1,
-                0, ptr::null_mut(), params.as_mut_ptr(), ptr::null_mut(),
+                func,
+                grid_size,
+                1,
+                1,
+                block_size,
+                1,
+                1,
+                0,
+                ptr::null_mut(),
+                params.as_mut_ptr(),
+                ptr::null_mut(),
             );
             hipDeviceSynchronize();
         }
@@ -232,7 +278,8 @@ fn test_rng_seeded_reproducibility() {
         unsafe {
             hipMemcpy(
                 result.as_mut_ptr() as *mut _,
-                d_out, bytes,
+                d_out,
+                bytes,
                 hipMemcpyKind::hipMemcpyDeviceToHost,
             );
             hipFree(d_out);
@@ -245,5 +292,8 @@ fn test_rng_seeded_reproducibility() {
     assert_eq!(run1, run2, "Same seed should produce identical results");
 
     let run3 = generate(99999);
-    assert_ne!(run1, run3, "Different seeds should produce different results");
+    assert_ne!(
+        run1, run3,
+        "Different seeds should produce different results"
+    );
 }

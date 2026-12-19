@@ -159,7 +159,8 @@ impl PinnedHostBuffer {
         } else {
             set_device(ordinal)?;
             let mut p: *mut c_void = std::ptr::null_mut();
-            check_hip(unsafe { sys::hipHostMalloc(&mut p, len, sys::hipHostMallocPortable) }).w()?;
+            check_hip(unsafe { sys::hipHostMalloc(&mut p, len, sys::hipHostMallocPortable) })
+                .w()?;
             p as *mut u8
         };
         Ok(Self {
@@ -462,7 +463,10 @@ impl AsyncPrefetchSlot {
         }
         if src.len() < ASYNC_DMA_MIN_BYTES {
             let dst_len = dst.buf.byte_size();
-            if dst_off.checked_add(src.len()).map_or(true, |end| end > dst_len) {
+            if dst_off
+                .checked_add(src.len())
+                .map_or(true, |end| end > dst_len)
+            {
                 bail!(
                     "AsyncPrefetchSlot: destination range {dst_off}+{} exceeds {dst_len} bytes",
                     src.len()

@@ -60,7 +60,13 @@ impl QRocmStorage {
         Err(Error::NotCompiledWithRocmSupport)
     }
 
-    pub fn embedding(&self, _: usize, _: usize, _: &RocmStorage, _: &Layout) -> Result<RocmStorage> {
+    pub fn embedding(
+        &self,
+        _: usize,
+        _: usize,
+        _: &RocmStorage,
+        _: &Layout,
+    ) -> Result<RocmStorage> {
         Err(Error::NotCompiledWithRocmSupport)
     }
 
@@ -68,7 +74,12 @@ impl QRocmStorage {
         Err(Error::NotCompiledWithRocmSupport)
     }
 
-    pub fn fwd_exact(&self, _: &Shape, _: &RocmStorage, _: &Layout) -> Result<(RocmStorage, Shape)> {
+    pub fn fwd_exact(
+        &self,
+        _: &Shape,
+        _: &RocmStorage,
+        _: &Layout,
+    ) -> Result<(RocmStorage, Shape)> {
         Err(Error::NotCompiledWithRocmSupport)
     }
 

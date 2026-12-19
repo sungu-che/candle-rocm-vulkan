@@ -75,7 +75,10 @@ fn to_kv(t: &Tensor, kvd: DType) -> Tensor {
 }
 
 fn strict(scale: f32) -> FlashAttnConfig {
-    FlashAttnConfig::new(scale).causal().fused(true).strict(true)
+    FlashAttnConfig::new(scale)
+        .causal()
+        .fused(true)
+        .strict(true)
 }
 
 fn pack(q: &TurboQuantizer, x: &Tensor) -> Tensor {
@@ -100,7 +103,12 @@ fn set_gqa(on: bool) {
 fn gqa_packed_rows_are_bit_exact() {
     let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let Some(dev) = gpu() else { return };
-    for (hq, hkv, d, lk) in [(16, 4, 256, 1500), (16, 8, 128, 700), (32, 2, 64, 300), (12, 4, 128, 200)] {
+    for (hq, hkv, d, lk) in [
+        (16, 4, 256, 1500),
+        (16, 8, 128, 700),
+        (32, 2, 64, 300),
+        (12, 4, 128, 200),
+    ] {
         for (qd, kvd) in [
             (DType::F32, DType::F32),
             (DType::F32, DType::F16),
@@ -159,7 +167,11 @@ fn tq_fp8_fast_path_is_bit_exact() {
                 set_fp8_fast(true);
                 let fast = attention_packed(&q, &kr, &vr, lk, &kq, &vq, &cfg).unwrap();
                 let fast_p = attention_packed_blocks(&q, &blocks, &kq, &vq, &cfg).unwrap();
-                assert_eq!(bits(&fast), bits(&slow), "dense {hq}/{hkv}/{d} lk {lk} lq {lq}");
+                assert_eq!(
+                    bits(&fast),
+                    bits(&slow),
+                    "dense {hq}/{hkv}/{d} lk {lk} lq {lq}"
+                );
                 assert_eq!(bits(&fast_p), bits(&slow_p), "paged {hq}/{hkv}/{d} lq {lq}");
             }
         }
@@ -204,7 +216,10 @@ fn tq_gqa_packed_is_bit_exact() {
                         set_gqa(gqa);
                         (
                             bits(&attention_packed(&q, &kr, &vr, lk, &kq, &vq, &cfg).unwrap()),
-                            bits(&attention_packed_blocks(&q, &refs(&blocks), &kq, &vq, &cfg).unwrap()),
+                            bits(
+                                &attention_packed_blocks(&q, &refs(&blocks), &kq, &vq, &cfg)
+                                    .unwrap(),
+                            ),
                         )
                     };
                     let (a, ap) = run(false);
@@ -229,7 +244,10 @@ fn half_kv_with_f32_queries() {
         let (k, v) = (randn(&[1, hkv, lk, d], &dev), randn(&[1, hkv, lk, d], &dev));
         for kvd in [DType::F16, DType::BF16] {
             let (kh, vh) = (k.to_dtype(kvd).unwrap(), v.to_dtype(kvd).unwrap());
-            let (kw, vw) = (kh.to_dtype(DType::F32).unwrap(), vh.to_dtype(DType::F32).unwrap());
+            let (kw, vw) = (
+                kh.to_dtype(DType::F32).unwrap(),
+                vh.to_dtype(DType::F32).unwrap(),
+            );
             for lq in [1usize, 4, 37] {
                 let q = randn(&[1, hq, lq, d], &dev);
                 let cfg = strict(1.0 / (d as f32).sqrt());
@@ -382,8 +400,16 @@ fn split_combine_matches_unsplit() {
     let q = randn(&[1, hq, 1, d], &dev);
     let base = strict(1.0 / (d as f32).sqrt());
     let fa0 = flash_attn_bhsd(&q, &k, &v, &base.clone().split_kv(SplitKv::Off)).unwrap();
-    let tq0 = attention_packed(&q, &kr, &vr, lk, &kq, &vq, &base.clone().split_kv(SplitKv::Off))
-        .unwrap();
+    let tq0 = attention_packed(
+        &q,
+        &kr,
+        &vr,
+        lk,
+        &kq,
+        &vq,
+        &base.clone().split_kv(SplitKv::Off),
+    )
+    .unwrap();
     for n in [2usize, 3, 7, 16, 33, 64] {
         let cfg = base.clone().split_kv(SplitKv::Fixed(n));
         let fa = flash_attn_bhsd(&q, &k, &v, &cfg).unwrap();
@@ -421,7 +447,10 @@ fn turbo_cache_with_capacity() {
     assert_eq!(a.storage_bytes(), bytes, "no growth within the capacity");
     let q = randn(&[1, hq, 1, d], &dev);
     let cfg = strict(1.0 / 16.0);
-    let (x, y) = (a.attention(&q, &cfg).unwrap(), b.attention(&q, &cfg).unwrap());
+    let (x, y) = (
+        a.attention(&q, &cfg).unwrap(),
+        b.attention(&q, &cfg).unwrap(),
+    );
     assert_eq!(bits(&x), bits(&y));
 }
 
@@ -436,7 +465,11 @@ fn e4m3_cast_kernels_match_cpu_cuda() {
     // 1. All 256 E4M3 codes -> F32 (bit-exact including -0.0 and NaN)
     let raw: Vec<u8> = (0u8..=255u8).collect();
     let codes_cpu = Tensor::from_raw_buffer(&raw, DType::F8E4M3, &[256], &Device::Cpu).unwrap();
-    let want_f32 = codes_cpu.to_dtype(DType::F32).unwrap().to_vec1::<f32>().unwrap();
+    let want_f32 = codes_cpu
+        .to_dtype(DType::F32)
+        .unwrap()
+        .to_vec1::<f32>()
+        .unwrap();
     let codes_gpu = codes_cpu.to_device(&dev).unwrap();
     let got_f32 = codes_gpu
         .to_dtype(DType::F32)
@@ -511,7 +544,11 @@ fn e4m3_cast_kernels_match_cpu_cuda() {
         .unwrap();
     for (i, (&g, &w)) in gpu_f8.iter().zip(cpu_f8.iter()).enumerate() {
         if w.is_nan() {
-            assert!(g.is_nan(), "f32->f8 idx {i} ({}): expected NaN, got {g}", xs[i]);
+            assert!(
+                g.is_nan(),
+                "f32->f8 idx {i} ({}): expected NaN, got {g}",
+                xs[i]
+            );
         } else {
             assert_eq!(
                 g.to_bits(),
@@ -590,7 +627,11 @@ fn paged_tile_prefill_matches_concatenated_cuda() {
     for d in [64usize, 128, 256] {
         for kvd in [DType::F32, DType::F16, DType::BF16, DType::F8E4M3] {
             let (hq, hkv, lq) = (8usize, 4usize, 16usize);
-            let qd = if kvd == DType::F8E4M3 { DType::F16 } else { kvd };
+            let qd = if kvd == DType::F8E4M3 {
+                DType::F16
+            } else {
+                kvd
+            };
             let page_rows = [48usize, 40, 17];
             let blocks: Vec<(Tensor, Tensor, usize)> = page_rows
                 .iter()
@@ -634,28 +675,47 @@ fn tq_nvfp4_fast_fwht_prod_offload_and_quant_lm_head_cuda() {
     // 1. NVFP4/NVFP4 and NVFP4/FP8 dense + paged fast-vs-generic bit-exactness
     for vf in [QuantFormat::Nvfp4, QuantFormat::Fp8] {
         let (hq, hkv, d, lk) = (8usize, 2usize, 128usize, 256usize);
-        let kq = TurboQuantizer::new(QuantFormat::Nvfp4, d, RotationKind::Hadamard, 11, &dev).unwrap();
+        let kq =
+            TurboQuantizer::new(QuantFormat::Nvfp4, d, RotationKind::Hadamard, 11, &dev).unwrap();
         let vq = TurboQuantizer::new(vf, d, RotationKind::Hadamard, 13, &dev).unwrap();
         let (k, v) = (randn(&[1, hkv, lk, d], &dev), randn(&[1, hkv, lk, d], &dev));
         let (kr, vr) = (pack(&kq, &k), pack(&vq, &v));
         let q = randn(&[1, hq, 1, d], &dev);
         let cfg = strict(1.0 / (d as f32).sqrt()).split_kv(SplitKv::Off);
-        let blocks = [KvBlockRef { k: &kr, v: &vr, rows: lk }];
+        let blocks = [KvBlockRef {
+            k: &kr,
+            v: &vr,
+            rows: lk,
+        }];
         set_fp8_fast(false);
         let slow = attention_packed(&q, &kr, &vr, lk, &kq, &vq, &cfg).unwrap();
         let slow_p = attention_packed_blocks(&q, &blocks, &kq, &vq, &cfg).unwrap();
         set_fp8_fast(true);
         let fast = attention_packed(&q, &kr, &vr, lk, &kq, &vq, &cfg).unwrap();
         let fast_p = attention_packed_blocks(&q, &blocks, &kq, &vq, &cfg).unwrap();
-        assert_eq!(bits(&fast), bits(&slow), "cuda nvfp4/{vf} dense fast vs generic");
-        assert_eq!(bits(&fast_p), bits(&slow_p), "cuda nvfp4/{vf} paged fast vs generic");
+        assert_eq!(
+            bits(&fast),
+            bits(&slow),
+            "cuda nvfp4/{vf} dense fast vs generic"
+        );
+        assert_eq!(
+            bits(&fast_p),
+            bits(&slow_p),
+            "cuda nvfp4/{vf} paged fast vs generic"
+        );
     }
 
     // 2. CUDA FWHT vs dense rotation_matrix (Step 1 gate: rel <= 1e-6 for d∈{64,128,256})
     for d in [64usize, 128, 256] {
-        let qz = TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::Hadamard, 77, &dev).unwrap();
+        let qz =
+            TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::Hadamard, 77, &dev).unwrap();
         let pi = accel::turbo::rotation_matrix(d, RotationKind::Hadamard, 77).unwrap();
-        let pi_t = Tensor::from_vec(pi, (d, d), &dev).unwrap().t().unwrap().contiguous().unwrap();
+        let pi_t = Tensor::from_vec(pi, (d, d), &dev)
+            .unwrap()
+            .t()
+            .unwrap()
+            .contiguous()
+            .unwrap();
         let x = randn(&[17, d], &dev);
         let y_fwht = qz.rotate(&x).unwrap();
         let y_dense = x.matmul(&pi_t).unwrap();
@@ -678,7 +738,11 @@ fn tq_nvfp4_fast_fwht_prod_offload_and_quant_lm_head_cuda() {
         .unwrap();
         let x = randn(&[32, d], &dev);
         let packed = qp.quantize_rows(&x).unwrap();
-        let dq_gpu = qp.dequantize_rows(&packed).unwrap().to_device(&Device::Cpu).unwrap();
+        let dq_gpu = qp
+            .dequantize_rows(&packed)
+            .unwrap()
+            .to_device(&Device::Cpu)
+            .unwrap();
         let qp_cpu = TurboQuantizer::new(
             QuantFormat::TurboProd { bits: 4 },
             d,
@@ -687,23 +751,33 @@ fn tq_nvfp4_fast_fwht_prod_offload_and_quant_lm_head_cuda() {
             &Device::Cpu,
         )
         .unwrap();
-        let p_cpu = qp_cpu.quantize_rows(&x.to_device(&Device::Cpu).unwrap()).unwrap();
+        let p_cpu = qp_cpu
+            .quantize_rows(&x.to_device(&Device::Cpu).unwrap())
+            .unwrap();
         let dq_cpu = qp_cpu.dequantize_rows(&p_cpu).unwrap();
         let e = rel(&dq_gpu, &dq_cpu);
-        assert!(e < 2e-2, "cuda tq_quant_prod_fused d={d} vs cpu rel err {e}");
+        assert!(
+            e < 2e-2,
+            "cuda tq_quant_prod_fused d={d} vs cpu rel err {e}"
+        );
     }
 
     // 4. CUDA `OffloadedTurboKvEngine`: both small sync and >=4 MiB pinned async DMA + compact view
     {
         use candle_nn::kv_offload::{OffloadedTurboKvEngine, PinnedKvSlab};
         let (hq, hkv, d) = (8usize, 4usize, 128usize);
-        let kq = TurboQuantizer::new(QuantFormat::Nvfp4, d, RotationKind::Hadamard, 23, &dev).unwrap();
-        let vq = TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::Hadamard, 29, &dev).unwrap();
+        let kq =
+            TurboQuantizer::new(QuantFormat::Nvfp4, d, RotationKind::Hadamard, 23, &dev).unwrap();
+        let vq =
+            TurboQuantizer::new(QuantFormat::Fp8, d, RotationKind::Hadamard, 29, &dev).unwrap();
         let cfg = strict(1.0 / (d as f32).sqrt()).split_kv(SplitKv::Off);
 
         // 4a. Small slab (sync direct upload) + compact kv_len < max_kv_len
         let (max_len, kv_len) = (256usize, 180usize);
-        let (k0, v0) = (randn(&[1, hkv, kv_len, d], &dev), randn(&[1, hkv, kv_len, d], &dev));
+        let (k0, v0) = (
+            randn(&[1, hkv, kv_len, d], &dev),
+            randn(&[1, hkv, kv_len, d], &dev),
+        );
         let (kr0, vr0) = (pack(&kq, &k0), pack(&vq, &v0));
         let slab_small = PinnedKvSlab::from_packed_tensors(&kr0, &vr0, &dev).unwrap();
         let mut eng_small =
@@ -711,19 +785,32 @@ fn tq_nvfp4_fast_fwht_prod_offload_and_quant_lm_head_cuda() {
                 .unwrap();
         let q = randn(&[1, hq, 1, d], &dev);
         eng_small.prefetch_slab(0, &slab_small).unwrap();
-        assert!(!eng_small.slot_used_async_dma(0), "small slab should take sync path");
+        assert!(
+            !eng_small.slot_used_async_dma(0),
+            "small slab should take sync path"
+        );
         let out_small = eng_small.attend_slot(0, &q, &kq, &vq, &cfg).unwrap();
         let ref_small = attention_packed(&q, &kr0, &vr0, kv_len, &kq, &vq, &cfg).unwrap();
-        assert_eq!(bits(&out_small), bits(&ref_small), "cuda offload small sync parity");
+        assert_eq!(
+            bits(&out_small),
+            bits(&ref_small),
+            "cuda offload small sync parity"
+        );
 
         // 4b. Large slab (> 4 MiB total so PinnedKvSlab allocates pinned host memory & runs async CopyStream DMA!)
         // hkv=4, kv_len=6000: k ~ 4*6000*20*4 = 1.92 MiB, v ~ 4*6000*34*4 = 3.26 MiB -> >5.1 MiB!
         let (big_max, big_len) = (8192usize, 6000usize);
-        let (kb, vb) = (randn(&[1, hkv, big_len, d], &dev), randn(&[1, hkv, big_len, d], &dev));
+        let (kb, vb) = (
+            randn(&[1, hkv, big_len, d], &dev),
+            randn(&[1, hkv, big_len, d], &dev),
+        );
         let (krb, vrb) = (pack(&kq, &kb), pack(&vq, &vb));
         let slab_big0 = PinnedKvSlab::from_packed_tensors(&krb, &vrb, &dev).unwrap();
         let slab_big1 = PinnedKvSlab::from_packed_tensors(&krb, &vrb, &dev).unwrap();
-        assert!(slab_big0.is_pinned(), "large >4 MiB slab must use pinned host memory");
+        assert!(
+            slab_big0.is_pinned(),
+            "large >4 MiB slab must use pinned host memory"
+        );
         let mut eng_big =
             OffloadedTurboKvEngine::new(&dev, 1, hkv, big_max, kq.row_words(), vq.row_words())
                 .unwrap();
@@ -731,11 +818,25 @@ fn tq_nvfp4_fast_fwht_prod_offload_and_quant_lm_head_cuda() {
         let outs = eng_big
             .run_layers(&slabs, &kq, &vq, &cfg, |_| Ok(q.clone()))
             .unwrap();
-        assert!(eng_big.slot_used_async_dma(0), "large slab 0 must use async DMA");
-        assert!(eng_big.slot_used_async_dma(1), "large slab 1 must use async DMA");
+        assert!(
+            eng_big.slot_used_async_dma(0),
+            "large slab 0 must use async DMA"
+        );
+        assert!(
+            eng_big.slot_used_async_dma(1),
+            "large slab 1 must use async DMA"
+        );
         let ref_big = attention_packed(&q, &krb, &vrb, big_len, &kq, &vq, &cfg).unwrap();
-        assert_eq!(bits(&outs[0]), bits(&ref_big), "cuda offload async DMA layer 0 parity");
-        assert_eq!(bits(&outs[1]), bits(&ref_big), "cuda offload async DMA layer 1 parity");
+        assert_eq!(
+            bits(&outs[0]),
+            bits(&ref_big),
+            "cuda offload async DMA layer 0 parity"
+        );
+        assert_eq!(
+            bits(&outs[1]),
+            bits(&ref_big),
+            "cuda offload async DMA layer 1 parity"
+        );
     }
 
     // 5. CUDA `GuardedQuantLmHead` with adversarial REST spike, exact ties, tail tile V=97, M=1,4,12
@@ -792,7 +893,10 @@ fn tq_nvfp4_fast_fwht_prod_offload_and_quant_lm_head_cuda() {
             let h = Tensor::from_vec(h_v, (m, k_dim), &dev).unwrap();
             let (got_ids_t, rescued) = head.forward_greedy(&h).unwrap();
             let got_ids = got_ids_t.to_vec1::<u32>().unwrap();
-            assert!(rescued >= 1, "m={m}: adversarial REST spike must trigger rescue");
+            assert!(
+                rescued >= 1,
+                "m={m}: adversarial REST spike must trigger rescue"
+            );
             let full_core = q_core.forward_exact(&h).unwrap();
             let full_rest = q_rest.forward_exact(&h).unwrap();
             let full = Tensor::cat(&[&full_core, &full_rest], 1)
@@ -810,7 +914,10 @@ fn tq_nvfp4_fast_fwht_prod_offload_and_quant_lm_head_cuda() {
                         best_i = i as u32;
                     }
                 }
-                assert_eq!(got_ids[row], best_i, "cuda GuardedQuantLmHead m={m} row={row}");
+                assert_eq!(
+                    got_ids[row], best_i,
+                    "cuda GuardedQuantLmHead m={m} row={row}"
+                );
             }
             // Verify single-D2H `download_ids_and_mask` matches individual transfers
             let raw_out = candle::lm_head::fused_quant_argmax_cs(
@@ -964,7 +1071,11 @@ fn bench_split_heuristic() {
         print!(" s{s} |");
     }
     println!(" best |");
-    for (hq, hkv, d, lq) in [(16usize, 4usize, 256usize, 1usize), (16, 8, 128, 1), (16, 4, 256, 4)] {
+    for (hq, hkv, d, lq) in [
+        (16usize, 4usize, 256usize, 1usize),
+        (16, 8, 128, 1),
+        (16, 4, 256, 4),
+    ] {
         for lk in [1024usize, 2048, 4096, 8192] {
             if lq > 1 && (lk == 1024 || lk == 4096) {
                 continue;
@@ -1034,7 +1145,11 @@ fn bench_row(
     print!("| {name} | {qd:?} | {kvd:?} | {hq}/{hkv}/{d}/{lq} | {lk} | {auto:.4} |");
     let mut best = (f64::INFINITY, 0);
     for s in SPLITS {
-        let t = run(if s == 1 { SplitKv::Off } else { SplitKv::Fixed(s) });
+        let t = run(if s == 1 {
+            SplitKv::Off
+        } else {
+            SplitKv::Fixed(s)
+        });
         if t < best.0 {
             best = (t, s);
         }

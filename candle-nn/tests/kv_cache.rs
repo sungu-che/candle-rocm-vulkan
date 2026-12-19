@@ -40,7 +40,9 @@ fn kv_cache_growth() -> Result<()> {
     let mut caps = vec![];
     for step in 0..12u32 {
         let len = 1 + (step as usize % 5);
-        let vals: Vec<u32> = (0..(2 * len * 3) as u32).map(|i| i + 1 + 100 * step).collect();
+        let vals: Vec<u32> = (0..(2 * len * 3) as u32)
+            .map(|i| i + 1 + 100 * step)
+            .collect();
         let t = Tensor::from_vec(vals, (2, len, 3), &Device::Cpu)?;
         cache.append(&t)?;
         want.push(t);

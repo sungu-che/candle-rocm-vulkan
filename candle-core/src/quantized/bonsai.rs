@@ -507,10 +507,7 @@ impl BonsaiQ2Weight {
             #[cfg(any(feature = "cuda", feature = "rocm"))]
             {
                 let signs_equal = (gate.sign.id() == up.sign.id())
-                    || gate
-                        .sign
-                        .to_device(&Device::Cpu)?
-                        .to_vec1::<u8>()?
+                    || gate.sign.to_device(&Device::Cpu)?.to_vec1::<u8>()?
                         == up.sign.to_device(&Device::Cpu)?.to_vec1::<u8>()?;
                 if signs_equal {
                     let x_f32 = if flat.dtype() == DType::F32 && flat.is_contiguous() {
@@ -577,7 +574,11 @@ impl BonsaiQ2Weight {
             bail!("BonsaiQ2Weight::forward: rank-0 input")
         };
         if *last != self.k {
-            bail!("BonsaiQ2Weight::forward: input dim {} != K {}", *last, self.k);
+            bail!(
+                "BonsaiQ2Weight::forward: input dim {} != K {}",
+                *last,
+                self.k
+            );
         }
         *last = self.n;
         let orig_dt = x.dtype();
@@ -604,14 +605,18 @@ impl BonsaiQ2Weight {
     fn forward_f32_2d(&self, x_f32: &Tensor, m: usize) -> Result<Tensor> {
         #[cfg(feature = "cuda")]
         if let Device::Cuda(dev) = self.blocks.device() {
-            if let Some(y) = cuda_impl::forward_f32(dev, x_f32, &self.blocks, &self.sign, m, self.n, self.k)? {
+            if let Some(y) =
+                cuda_impl::forward_f32(dev, x_f32, &self.blocks, &self.sign, m, self.n, self.k)?
+            {
                 return Ok(y);
             }
         }
 
         #[cfg(feature = "rocm")]
         if let Device::Rocm(dev) = self.blocks.device() {
-            if let Some(y) = rocm_impl::forward_f32(dev, x_f32, &self.blocks, &self.sign, m, self.n, self.k)? {
+            if let Some(y) =
+                rocm_impl::forward_f32(dev, x_f32, &self.blocks, &self.sign, m, self.n, self.k)?
+            {
                 return Ok(y);
             }
         }
@@ -637,12 +642,7 @@ impl BonsaiQ2Weight {
                         self.k,
                     )?;
                     let out = crate::vulkan_backend::bonsai::q2_0_g128_matmul_f32(
-                        dev,
-                        &x_rot,
-                        vb,
-                        m,
-                        self.n,
-                        self.k,
+                        dev, &x_rot, vb, m, self.n, self.k,
                     )?;
                     return Ok(crate::tensor::from_storage(
                         crate::Storage::Vulkan(out),
@@ -655,9 +655,20 @@ impl BonsaiQ2Weight {
         }
 
         // Portable parallel CPU fallback (or Metal/host fallback).
-        let x_vec = x_f32.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<f32>()?;
-        let blocks = self.blocks.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<u8>()?;
-        let sign = self.sign.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<u8>()?;
+        let x_vec = x_f32
+            .to_device(&Device::Cpu)?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
+        let blocks = self
+            .blocks
+            .to_device(&Device::Cpu)?
+            .flatten_all()?
+            .to_vec1::<u8>()?;
+        let sign = self
+            .sign
+            .to_device(&Device::Cpu)?
+            .flatten_all()?
+            .to_vec1::<u8>()?;
         let mut x_rot = vec![0.0f32; m * self.k];
         fwht_128_signed_cpu(&x_vec, &sign, m, self.k, &mut x_rot);
         let mut out = vec![0.0f32; m * self.n];
@@ -677,7 +688,11 @@ impl BonsaiQ2Weight {
                 return Ok(t);
             }
         }
-        let blocks = self.blocks.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<u8>()?;
+        let blocks = self
+            .blocks
+            .to_device(&Device::Cpu)?
+            .flatten_all()?
+            .to_vec1::<u8>()?;
         let row_bytes = (self.k / BONSAI_BLOCK_ELEMS) * BONSAI_BLOCK_BYTES;
         let mut out = vec![0.0f32; self.n * self.k];
         for r in 0..self.n {
@@ -693,7 +708,11 @@ impl BonsaiQ2Weight {
     /// Promotes ternary codes `{-1, 0, +1}` into NVFP4 (`E2M1`: `0xA` = `-1.0`, `0x0` = `0.0`, `0x2` = `+1.0`)
     /// with per-16-elem `E4M3FN` scales representing each 128-group FP16 scale `d` cleanly (register/prefill parity).
     pub fn to_nvfp4(&self) -> Result<NvfpWeight> {
-        let blocks = self.blocks.to_device(&Device::Cpu)?.flatten_all()?.to_vec1::<u8>()?;
+        let blocks = self
+            .blocks
+            .to_device(&Device::Cpu)?
+            .flatten_all()?
+            .to_vec1::<u8>()?;
         let nb_128 = self.k / BONSAI_BLOCK_ELEMS;
         let row_bytes = nb_128 * BONSAI_BLOCK_BYTES;
         let nb_16 = self.k / 16;
@@ -947,10 +966,7 @@ mod cuda_impl {
             .arg(&k_i);
         unsafe { b.launch(lc_mm) }.w()?;
 
-        let _ = (
-            x_view.device_ptr(&stream),
-            y.device_ptr_mut(&stream),
-        );
+        let _ = (x_view.device_ptr(&stream), y.device_ptr_mut(&stream));
         let st = CudaStorage::wrap_cuda_slice(y, dev.clone());
         Ok(Some(crate::tensor::from_storage(
             crate::Storage::Cuda(st),
@@ -1173,11 +1189,8 @@ mod rocm_impl {
         let (xs, xl) = x_f32.storage_and_layout();
         let (bs, _) = blocks.storage_and_layout();
         let (ss, _) = sign.storage_and_layout();
-        let (
-            crate::Storage::Rocm(rx),
-            crate::Storage::Rocm(rb),
-            crate::Storage::Rocm(rs),
-        ) = (&*xs, &*bs, &*ss)
+        let (crate::Storage::Rocm(rx), crate::Storage::Rocm(rb), crate::Storage::Rocm(rs)) =
+            (&*xs, &*bs, &*ss)
         else {
             return Ok(None);
         };
@@ -1427,7 +1440,11 @@ mod tests {
             .flatten_all()?
             .to_vec1::<f32>()?;
         // E2M1 codes are bit-exact for {-1, 0, +1}, while FP16 group scale -> 3-mantissa-bit E4M3FN introduces <= ~3-5% scale rounding.
-        assert!(rel_err(&y_fp4, &want) < 0.05, "NVFP4 promotion err {}", rel_err(&y_fp4, &want));
+        assert!(
+            rel_err(&y_fp4, &want) < 0.05,
+            "NVFP4 promotion err {}",
+            rel_err(&y_fp4, &want)
+        );
         Ok(())
     }
 
@@ -1485,9 +1502,10 @@ mod tests {
             assert!(err < tol, "CUDA Bonsai M={rows} rel_err={err} >= {tol}");
 
             if rows <= 8 {
-                let gc = crate::decoder_ops::silu_mul(&bw_cpu.forward(&xc)?, &bu_cpu.forward(&xc)?)?
-                    .flatten_all()?
-                    .to_vec1::<f32>()?;
+                let gc =
+                    crate::decoder_ops::silu_mul(&bw_cpu.forward(&xc)?, &bu_cpu.forward(&xc)?)?
+                        .flatten_all()?
+                        .to_vec1::<f32>()?;
                 let gg = BonsaiQ2Weight::forward_pair_silu(&bw_gpu, &bu_gpu, &xg)?
                     .to_device(&Device::Cpu)?
                     .flatten_all()?
@@ -1496,7 +1514,10 @@ mod tests {
                 assert!(gerr < 1e-4, "CUDA Bonsai GUS M={rows} rel_err={gerr}");
             }
         }
-        let dqc = bw_cpu.dequantize_rotated()?.flatten_all()?.to_vec1::<f32>()?;
+        let dqc = bw_cpu
+            .dequantize_rotated()?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
         let dqg = bw_gpu
             .dequantize_rotated()?
             .to_device(&Device::Cpu)?

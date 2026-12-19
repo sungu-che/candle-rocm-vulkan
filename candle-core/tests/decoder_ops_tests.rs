@@ -156,18 +156,24 @@ struct HostArrays(std::collections::BTreeMap<String, (u8, Vec<u8>)>);
 
 impl HostArrays {
     fn f32(&mut self, name: &str, v: &[f32]) -> &mut Self {
-        self.0
-            .insert(name.into(), (0, v.iter().flat_map(|x| x.to_le_bytes()).collect()));
+        self.0.insert(
+            name.into(),
+            (0, v.iter().flat_map(|x| x.to_le_bytes()).collect()),
+        );
         self
     }
     fn u32(&mut self, name: &str, v: &[u32]) -> &mut Self {
-        self.0
-            .insert(name.into(), (1, v.iter().flat_map(|x| x.to_le_bytes()).collect()));
+        self.0.insert(
+            name.into(),
+            (1, v.iter().flat_map(|x| x.to_le_bytes()).collect()),
+        );
         self
     }
     fn u64(&mut self, name: &str, v: &[u64]) -> &mut Self {
-        self.0
-            .insert(name.into(), (2, v.iter().flat_map(|x| x.to_le_bytes()).collect()));
+        self.0.insert(
+            name.into(),
+            (2, v.iter().flat_map(|x| x.to_le_bytes()).collect()),
+        );
         self
     }
     fn str(&mut self, name: &str, s: &str) -> &mut Self {
@@ -251,7 +257,8 @@ fn host_emulated_kernels() {
             let dl = det(rows * d, 20 + d as u64);
             let w = det(d, 30 + d as u64);
             let eps = 1e-6f32;
-            let (ref_r, ref_y) = dop::cpu_res_rmsnorm_f32(&x, Some(&dl), &w, rows, d, eps, plus_one);
+            let (ref_r, ref_y) =
+                dop::cpu_res_rmsnorm_f32(&x, Some(&dl), &w, rows, d, eps, plus_one);
             let flags = RES_RMS_WRITE_RESIDUAL | if plus_one { RES_RMS_PLUS_ONE_WEIGHT } else { 0 };
             let mut inp = HostArrays::default();
             inp.str("op", "res_rmsnorm")
@@ -265,8 +272,14 @@ fn host_emulated_kernels() {
             let tol = dtype_tol(dt);
             let r_err = max_rel_err(&out.get_f32("r"), &ref_r);
             let y_err = max_rel_err(&out.get_f32("y"), &ref_y);
-            assert!(r_err <= tol, "res_rmsnorm r err {r_err} > {tol} (d={d}, dt={dt:?})");
-            assert!(y_err <= tol, "res_rmsnorm y err {y_err} > {tol} (d={d}, dt={dt:?})");
+            assert!(
+                r_err <= tol,
+                "res_rmsnorm r err {r_err} > {tol} (d={d}, dt={dt:?})"
+            );
+            assert!(
+                y_err <= tol,
+                "res_rmsnorm y err {y_err} > {tol} (d={d}, dt={dt:?})"
+            );
         }
     }
 
@@ -286,7 +299,10 @@ fn host_emulated_kernels() {
             inp.str("op", "silu_mul")
                 .u32("dtype", &[dt_idx])
                 .u32("dims", &[rows as u32, inter as u32])
-                .u64("strides", &[(2 * inter) as u64, (2 * inter) as u64, 0, inter as u64])
+                .u64(
+                    "strides",
+                    &[(2 * inter) as u64, (2 * inter) as u64, 0, inter as u64],
+                )
                 .f32("gate", &merged)
                 .f32("up", &merged);
             let out = host_run(bin, &inp);
@@ -342,23 +358,55 @@ fn host_emulated_kernels() {
         };
         let mut qo_ref = vec![0f32; b * hq * t * d];
         dop::cpu_rope_kv_write_f32(
-            &q_in, &mut qo_ref, &k_in, &v_in, Some(&qnw), Some(&knw),
-            &cos, &sin, &mut kc_ref, &mut vc_ref, &args,
+            &q_in,
+            &mut qo_ref,
+            &k_in,
+            &v_in,
+            Some(&qnw),
+            Some(&knw),
+            &cos,
+            &sin,
+            &mut kc_ref,
+            &mut vc_ref,
+            &args,
         );
 
         let strides_u64 = [
-            args.q_strides[0], args.q_strides[1], args.q_strides[2],
-            args.qo_strides[0], args.qo_strides[1], args.qo_strides[2],
-            args.k_strides[0], args.k_strides[1], args.k_strides[2],
-            args.v_strides[0], args.v_strides[1], args.v_strides[2],
-            args.kc_strides[0], args.kc_strides[1], args.kc_strides[2],
-            args.cos_strides[0], args.cos_strides[1],
+            args.q_strides[0],
+            args.q_strides[1],
+            args.q_strides[2],
+            args.qo_strides[0],
+            args.qo_strides[1],
+            args.qo_strides[2],
+            args.k_strides[0],
+            args.k_strides[1],
+            args.k_strides[2],
+            args.v_strides[0],
+            args.v_strides[1],
+            args.v_strides[2],
+            args.kc_strides[0],
+            args.kc_strides[1],
+            args.kc_strides[2],
+            args.cos_strides[0],
+            args.cos_strides[1],
         ];
         for (dt_idx, dt) in [(0u32, DType::F32), (1, DType::F16), (2, DType::BF16)] {
             let mut inp = HostArrays::default();
             inp.str("op", "rope_kv_write")
                 .u32("dtype", &[dt_idx])
-                .u32("dims", &[args.b, args.t, args.hq, args.hkv, args.d, args.rotary_dim, args.past_len, args.flags])
+                .u32(
+                    "dims",
+                    &[
+                        args.b,
+                        args.t,
+                        args.hq,
+                        args.hkv,
+                        args.d,
+                        args.rotary_dim,
+                        args.past_len,
+                        args.flags,
+                    ],
+                )
                 .u64("strides", &strides_u64)
                 .f32("eps", &[args.eps])
                 .f32("q_in", &q_in)
@@ -404,15 +452,28 @@ fn host_emulated_kernels() {
             }
         }
         let eps = 1e-6f32;
-        let (ref_y, ref_inv) =
-            dop::cpu_wan_rmsnorm_rope3d_fwd_f32(&x, Some(&w), &cos, &sin, b, t, d, head_dim, eps, false);
+        let (ref_y, ref_inv) = dop::cpu_wan_rmsnorm_rope3d_fwd_f32(
+            &x,
+            Some(&w),
+            &cos,
+            &sin,
+            b,
+            t,
+            d,
+            head_dim,
+            eps,
+            false,
+        );
 
         // Verify per-head RMSNorm diverges dramatically (> 20% relative L2 distortion) vs whole-dim
         let mut per_head_y = vec![0f32; b * t * d];
         for row in 0..(b * t) {
             for head in 0..h {
                 let off = row * d + head * head_dim;
-                let sq: f64 = x[off..off + head_dim].iter().map(|&v| (v as f64) * (v as f64)).sum();
+                let sq: f64 = x[off..off + head_dim]
+                    .iter()
+                    .map(|&v| (v as f64) * (v as f64))
+                    .sum();
                 let inv = (1.0 / (sq / head_dim as f64 + eps as f64).sqrt()) as f32;
                 let mut z = vec![0f32; head_dim];
                 for c in 0..head_dim {
@@ -426,9 +487,22 @@ fn host_emulated_kernels() {
                 }
             }
         }
-        let num_l2: f64 = ref_y.iter().zip(per_head_y.iter()).map(|(&a, &b)| ((a - b) as f64).powi(2)).sum::<f64>().sqrt();
-        let den_l2: f64 = ref_y.iter().map(|&a| (a as f64).powi(2)).sum::<f64>().sqrt();
-        assert!(num_l2 / den_l2 > 0.20, "expected substantial per-head distortion, got {}", num_l2 / den_l2);
+        let num_l2: f64 = ref_y
+            .iter()
+            .zip(per_head_y.iter())
+            .map(|(&a, &b)| ((a - b) as f64).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        let den_l2: f64 = ref_y
+            .iter()
+            .map(|&a| (a as f64).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        assert!(
+            num_l2 / den_l2 > 0.20,
+            "expected substantial per-head distortion, got {}",
+            num_l2 / den_l2
+        );
 
         for (dt_idx, dt) in [(0u32, DType::F32), (1, DType::F16), (2, DType::BF16)] {
             let mut fwd_in = HostArrays::default();
@@ -452,8 +526,19 @@ fn host_emulated_kernels() {
 
         // Backward + finite-difference verification on F32
         let dy = det(b * t * d, 203);
-        let (ref_dx, ref_dw) =
-            dop::cpu_wan_rmsnorm_rope3d_bwd_f32(&dy, &x, Some(&w), &cos, &sin, b, t, d, head_dim, eps, false);
+        let (ref_dx, ref_dw) = dop::cpu_wan_rmsnorm_rope3d_bwd_f32(
+            &dy,
+            &x,
+            Some(&w),
+            &cos,
+            &sin,
+            b,
+            t,
+            d,
+            head_dim,
+            eps,
+            false,
+        );
         let mut bwd_in = HostArrays::default();
         bwd_in
             .str("op", "wan_rmsnorm_rope3d_bwd")
@@ -543,24 +628,80 @@ fn verify_device(dev: &Device) -> Result<()> {
 
         // Shared alias test: clone x BEFORE calling residual_rmsnorm_inplace
         let x_alias = x.clone();
-        let x_before = x_alias.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
+        let x_before = x_alias
+            .to_device(&Device::Cpu)?
+            .to_dtype(DType::F32)?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
         let (r_shared, y_shared) = residual_rmsnorm_inplace(x, Some(&dl), &w, 1e-6, true)?;
-        let x_after = x_alias.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?;
-        assert_eq!(x_before, x_after, "shared Arc tensor MUST NOT be mutated in place!");
-        assert!(max_rel_err(&r_shared.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?, &ref_rv) <= tol);
-        assert!(max_rel_err(&y_shared.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?, &ref_yv) <= tol);
+        let x_after = x_alias
+            .to_device(&Device::Cpu)?
+            .to_dtype(DType::F32)?
+            .flatten_all()?
+            .to_vec1::<f32>()?;
+        assert_eq!(
+            x_before, x_after,
+            "shared Arc tensor MUST NOT be mutated in place!"
+        );
+        assert!(
+            max_rel_err(
+                &r_shared
+                    .to_device(&Device::Cpu)?
+                    .to_dtype(DType::F32)?
+                    .flatten_all()?
+                    .to_vec1::<f32>()?,
+                &ref_rv
+            ) <= tol
+        );
+        assert!(
+            max_rel_err(
+                &y_shared
+                    .to_device(&Device::Cpu)?
+                    .to_dtype(DType::F32)?
+                    .flatten_all()?
+                    .to_vec1::<f32>()?,
+                &ref_yv
+            ) <= tol
+        );
 
         // Sole-owner in-place path (copy() ensures distinct storage even when dev == Cpu && dt == F32)
         drop(x_alias);
         let x_sole = x_cpu.copy()?.to_dtype(dt)?.to_device(dev)?;
         assert!(x_sole.is_sole_owner_contiguous());
         let (r_in, y_in) = residual_rmsnorm_inplace(x_sole, Some(&dl), &w, 1e-6, true)?;
-        assert!(max_rel_err(&r_in.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?, &ref_rv) <= tol);
-        assert!(max_rel_err(&y_in.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?, &ref_yv) <= tol);
+        assert!(
+            max_rel_err(
+                &r_in
+                    .to_device(&Device::Cpu)?
+                    .to_dtype(DType::F32)?
+                    .flatten_all()?
+                    .to_vec1::<f32>()?,
+                &ref_rv
+            ) <= tol
+        );
+        assert!(
+            max_rel_err(
+                &y_in
+                    .to_device(&Device::Cpu)?
+                    .to_dtype(DType::F32)?
+                    .flatten_all()?
+                    .to_vec1::<f32>()?,
+                &ref_yv
+            ) <= tol
+        );
 
         // Standalone rmsnorm_fused
         let y_only = rmsnorm_fused(&r_in, &w, 1e-6, true)?;
-        assert!(max_rel_err(&y_only.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?, &ref_yv) <= tol);
+        assert!(
+            max_rel_err(
+                &y_only
+                    .to_device(&Device::Cpu)?
+                    .to_dtype(DType::F32)?
+                    .flatten_all()?
+                    .to_vec1::<f32>()?,
+                &ref_yv
+            ) <= tol
+        );
 
         // 2) SiluMul on merged zero-copy strided gate_up view (dim = 4304)
         let inter = 4304usize;
@@ -569,10 +710,17 @@ fn verify_device(dev: &Device) -> Result<()> {
         let gate_v = gu.narrow(2, 0, inter)?;
         let up_v = gu.narrow(2, inter, inter)?;
         let got_sm = silu_mul(&gate_v, &up_v)?;
-        let ref_sm = silu_mul(&gu_cpu.narrow(2, 0, inter)?, &gu_cpu.narrow(2, inter, inter)?)?;
+        let ref_sm = silu_mul(
+            &gu_cpu.narrow(2, 0, inter)?,
+            &gu_cpu.narrow(2, inter, inter)?,
+        )?;
         assert!(
             max_rel_err(
-                &got_sm.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?,
+                &got_sm
+                    .to_device(&Device::Cpu)?
+                    .to_dtype(DType::F32)?
+                    .flatten_all()?
+                    .to_vec1::<f32>()?,
                 &ref_sm.flatten_all()?.to_vec1::<f32>()?,
             ) <= tol
         );
@@ -589,44 +737,93 @@ fn verify_device(dev: &Device) -> Result<()> {
         let knw = knw_cpu.to_device(dev)?;
 
         for (step, (past, t)) in [(0usize, 4usize), (4, 1)].into_iter().enumerate() {
-            let q_cpu = Tensor::from_vec(det(b * t * hq * hd, 20 + step as u64), (b, t, hq, hd), &Device::Cpu)?;
-            let k_cpu = Tensor::from_vec(det(b * t * hkv * hd, 30 + step as u64), (b, t, hkv, hd), &Device::Cpu)?;
-            let v_cpu = Tensor::from_vec(det(b * t * hkv * hd, 40 + step as u64), (b, t, hkv, hd), &Device::Cpu)?;
-            let cos_cpu = Tensor::from_vec(det(t * (rot / 2), 50 + step as u64), (t, rot / 2), &Device::Cpu)?;
-            let sin_cpu = Tensor::from_vec(det(t * (rot / 2), 60 + step as u64), (t, rot / 2), &Device::Cpu)?;
+            let q_cpu = Tensor::from_vec(
+                det(b * t * hq * hd, 20 + step as u64),
+                (b, t, hq, hd),
+                &Device::Cpu,
+            )?;
+            let k_cpu = Tensor::from_vec(
+                det(b * t * hkv * hd, 30 + step as u64),
+                (b, t, hkv, hd),
+                &Device::Cpu,
+            )?;
+            let v_cpu = Tensor::from_vec(
+                det(b * t * hkv * hd, 40 + step as u64),
+                (b, t, hkv, hd),
+                &Device::Cpu,
+            )?;
+            let cos_cpu = Tensor::from_vec(
+                det(t * (rot / 2), 50 + step as u64),
+                (t, rot / 2),
+                &Device::Cpu,
+            )?;
+            let sin_cpu = Tensor::from_vec(
+                det(t * (rot / 2), 60 + step as u64),
+                (t, rot / 2),
+                &Device::Cpu,
+            )?;
 
             let q_ref = rope_kv_write(
-                &q_cpu, &k_cpu, &v_cpu, HeadLayout::Bshd, HeadLayout::Bhsd,
-                Some(&qnw_cpu), Some(&knw_cpu), &cos_cpu, &sin_cpu, &kc_cpu, &vc_cpu,
-                past, 1e-6, RopeMode::NeoX, true,
+                &q_cpu,
+                &k_cpu,
+                &v_cpu,
+                HeadLayout::Bshd,
+                HeadLayout::Bhsd,
+                Some(&qnw_cpu),
+                Some(&knw_cpu),
+                &cos_cpu,
+                &sin_cpu,
+                &kc_cpu,
+                &vc_cpu,
+                past,
+                1e-6,
+                RopeMode::NeoX,
+                true,
             )?;
             let q_got = rope_kv_write(
                 &q_cpu.to_dtype(dt)?.to_device(dev)?,
                 &k_cpu.to_dtype(dt)?.to_device(dev)?,
                 &v_cpu.to_dtype(dt)?.to_device(dev)?,
-                HeadLayout::Bshd, HeadLayout::Bhsd,
-                Some(&qnw), Some(&knw),
-                &cos_cpu.to_device(dev)?, &sin_cpu.to_device(dev)?,
-                &kc, &vc,
-                past, 1e-6, RopeMode::NeoX, true,
+                HeadLayout::Bshd,
+                HeadLayout::Bhsd,
+                Some(&qnw),
+                Some(&knw),
+                &cos_cpu.to_device(dev)?,
+                &sin_cpu.to_device(dev)?,
+                &kc,
+                &vc,
+                past,
+                1e-6,
+                RopeMode::NeoX,
+                true,
             )?;
             assert_eq!(q_got.dims(), &[b, hq, t, hd]);
             assert!(
                 max_rel_err(
-                    &q_got.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?,
+                    &q_got
+                        .to_device(&Device::Cpu)?
+                        .to_dtype(DType::F32)?
+                        .flatten_all()?
+                        .to_vec1::<f32>()?,
                     &q_ref.flatten_all()?.to_vec1::<f32>()?,
                 ) <= tol
             );
         }
         assert!(
             max_rel_err(
-                &kc.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?,
+                &kc.to_device(&Device::Cpu)?
+                    .to_dtype(DType::F32)?
+                    .flatten_all()?
+                    .to_vec1::<f32>()?,
                 &kc_cpu.flatten_all()?.to_vec1::<f32>()?,
             ) <= tol
         );
         assert!(
             max_rel_err(
-                &vc.to_device(&Device::Cpu)?.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()?,
+                &vc.to_device(&Device::Cpu)?
+                    .to_dtype(DType::F32)?
+                    .flatten_all()?
+                    .to_vec1::<f32>()?,
                 &vc_cpu.flatten_all()?.to_vec1::<f32>()?,
             ) <= tol
         );
@@ -642,7 +839,9 @@ fn decoder_ops_cpu_and_aliasing() -> Result<()> {
 #[test]
 fn decoder_ops_gpu_accuracy() -> Result<()> {
     let Some(dev) = gpu_device() else {
-        eprintln!("no CUDA/ROCm/Vulkan GPU feature or device available; skipping GPU decoder_ops test");
+        eprintln!(
+            "no CUDA/ROCm/Vulkan GPU feature or device available; skipping GPU decoder_ops test"
+        );
         return Ok(());
     };
     verify_device(&dev)?;

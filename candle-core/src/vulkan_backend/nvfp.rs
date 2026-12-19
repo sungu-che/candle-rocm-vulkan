@@ -34,18 +34,9 @@ float fp4_to_f(uint c) {
 
 fn dq_source(is_fp4: bool, out_dtype: DType) -> String {
     let (out_decl, store_pair) = match out_dtype {
-        DType::F32 => (
-            "float",
-            "out_buf[elem] = v0; out_buf[elem + 1u] = v1;",
-        ),
-        DType::F16 => (
-            "uint",
-            "out_buf[pair] = packHalf2x16(vec2(v0, v1));",
-        ),
-        DType::BF16 => (
-            "uint",
-            "out_buf[pair] = pack_bf16x2(v0, v1);",
-        ),
+        DType::F32 => ("float", "out_buf[elem] = v0; out_buf[elem + 1u] = v1;"),
+        DType::F16 => ("uint", "out_buf[pair] = packHalf2x16(vec2(v0, v1));"),
+        DType::BF16 => ("uint", "out_buf[pair] = pack_bf16x2(v0, v1);"),
         _ => unreachable!(),
     };
     let decode_pair = if is_fp4 {

@@ -1394,7 +1394,13 @@ impl VulkanStorage {
                     inv_sqrt_d.to_bits(),
                 ],
             )?;
-            run(dev, &kern, &[self, signs, &out, &prm], &[], grid_2d(dev, rows))?;
+            run(
+                dev,
+                &kern,
+                &[self, signs, &out, &prm],
+                &[],
+                grid_2d(dev, rows),
+            )?;
         }
         Ok(out)
     }
@@ -1500,7 +1506,13 @@ mod tests {
             "data",
         ));
         validate(&format!("{}{}{}{}", header(), COMMON, REDUCE, TQ_ATTN));
-        validate(&format!("{}{}{}{}", header(), COMMON, REDUCE, TQ_ATTN_NVFP4));
+        validate(&format!(
+            "{}{}{}{}",
+            header(),
+            COMMON,
+            REDUCE,
+            TQ_ATTN_NVFP4
+        ));
         for dt in [DType::F32, DType::F16, DType::BF16] {
             validate(&tq_fwht_source(dt));
         }

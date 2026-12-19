@@ -361,7 +361,8 @@ impl Drop for VulkanContext {
                 }
             }
             if self.pipeline_cache != vk::PipelineCache::null() {
-                self.device.destroy_pipeline_cache(self.pipeline_cache, None);
+                self.device
+                    .destroy_pipeline_cache(self.pipeline_cache, None);
             }
             if let Ok(mut exec) = self.exec.lock() {
                 exec.destroy(&self.device);
@@ -564,7 +565,11 @@ fn sorted_physical_devices(instance: &ash::Instance) -> Result<Vec<vk::PhysicalD
         }
         let mem = unsafe { instance.get_physical_device_memory_properties(p) };
         let vram = (0..mem.memory_heap_count as usize)
-            .filter(|&h| mem.memory_heaps[h].flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
+            .filter(|&h| {
+                mem.memory_heaps[h]
+                    .flags
+                    .contains(vk::MemoryHeapFlags::DEVICE_LOCAL)
+            })
             .map(|h| mem.memory_heaps[h].size)
             .max()
             .unwrap_or(0);
@@ -689,9 +694,11 @@ fn init_vulkan(gpu_id: usize) -> Result<VulkanContext> {
     let device_exts =
         unsafe { instance.enumerate_device_extension_properties(physical) }.unwrap_or_default();
     let has_device_ext = |name: &std::ffi::CStr| {
-        device_exts
-            .iter()
-            .any(|e| e.extension_name_as_c_str().map(|n| n == name).unwrap_or(false))
+        device_exts.iter().any(|e| {
+            e.extension_name_as_c_str()
+                .map(|n| n == name)
+                .unwrap_or(false)
+        })
     };
     let memory_budget_ext = has_device_ext(ash::ext::memory_budget::NAME);
     // A portability driver (MoltenVK) that advertises VK_KHR_portability_subset must have it enabled.
@@ -1063,7 +1070,9 @@ impl VulkanDevice {
                 ctx.trim_pool();
                 match self.alloc_dedicated(backing, bytes, numel, dtype) {
                     Ok(s) => Ok(s),
-                    Err(_) if slab_ok => self.alloc_slab(backing, bytes, numel, dtype).map_err(|_| first),
+                    Err(_) if slab_ok => self
+                        .alloc_slab(backing, bytes, numel, dtype)
+                        .map_err(|_| first),
                     Err(_) => Err(first),
                 }
             }
@@ -1209,19 +1218,20 @@ impl VulkanDevice {
                 let stride = need.div_ceil(align) * align;
                 let slots = (SLAB_CHUNK_BYTES / stride).clamp(1, SLAB_MAX_SLOTS);
                 let size = stride * slots;
-                let (memory, memory_type) =
-                    match self.allocate_host_memory(size as u64, req.memory_type_bits) {
-                        Ok(m) => m,
-                        Err(last_err) => {
-                            drop(slabs);
-                            unsafe { ctx.device.destroy_buffer(buffer, None) };
-                            return Err(Error::Msg(format!(
+                let (memory, memory_type) = match self
+                    .allocate_host_memory(size as u64, req.memory_type_bits)
+                {
+                    Ok(m) => m,
+                    Err(last_err) => {
+                        drop(slabs);
+                        unsafe { ctx.device.destroy_buffer(buffer, None) };
+                        return Err(Error::Msg(format!(
                                 "vulkan: failed to allocate a {size} byte slab ({:?}, {} live allocations)",
                                 last_err,
                                 ctx.live_allocations.load(Ordering::Relaxed)
                             )));
-                        }
-                    };
+                    }
+                };
                 let mapped = match unsafe {
                     ctx.device
                         .map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
@@ -1452,7 +1462,12 @@ impl VulkanStorage {
     /// sticky or flush-time submission error so callers never read uncomputed buffers.
     #[inline]
     pub(crate) fn ensure_host_visible_res(&self) -> Result<()> {
-        if self.device.inner.has_pending_gpu_work.load(Ordering::Acquire) {
+        if self
+            .device
+            .inner
+            .has_pending_gpu_work
+            .load(Ordering::Acquire)
+        {
             shaders::flush(&self.device)?;
         }
         self.device.inner.check_batch_error()
@@ -1462,7 +1477,12 @@ impl VulkanStorage {
     /// surfaced by `Result`-returning readback APIs (`as_slice`, `to_cpu_storage`, etc.).
     #[inline]
     fn ensure_host_visible(&self) {
-        if self.device.inner.has_pending_gpu_work.load(Ordering::Acquire) {
+        if self
+            .device
+            .inner
+            .has_pending_gpu_work
+            .load(Ordering::Acquire)
+        {
             let _ = shaders::flush(&self.device);
         }
     }
@@ -2224,7 +2244,17 @@ fn host_matmul_row_invariant(
     let lhs2 = lhs.index_select(&twice, lhs_l, &Layout::contiguous(2), r - 2)?;
     let mut dims2 = dims.to_vec();
     dims2[r - 2] = 2;
-    let out2 = lhs2.matmul(rhs, (b, 2, n, k), &Layout::contiguous(dims2.as_slice()), rhs_l)?;
+    let out2 = lhs2.matmul(
+        rhs,
+        (b, 2, n, k),
+        &Layout::contiguous(dims2.as_slice()),
+        rhs_l,
+    )?;
     let first = CpuStorage::U32(vec![0]);
-    out2.index_select(&first, &Layout::contiguous((b, 2, n)), &Layout::contiguous(1), 1)
+    out2.index_select(
+        &first,
+        &Layout::contiguous((b, 2, n)),
+        &Layout::contiguous(1),
+        1,
+    )
 }
