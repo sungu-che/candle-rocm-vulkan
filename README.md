@@ -3,6 +3,11 @@
 AMD ROCm/HIP and Vulkan GPU backends for the [candle](https://github.com/huggingface/candle) ML
 framework, built on **candle 0.11.0**, with accelerated CUDA, Metal and CPU paths.
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sungu-che/candle-rocm-vulkan/blob/master/notebooks/colab_gpu_check.ipynb)
+
+The Colab notebook clones this repository, builds the available GPU backend and
+verifies the `candle_accel` Python binding.
+
 The patched `candle-core` and `candle-nn` crates are drop-in replacements for the crates.io 0.11.0
 releases and keep the same version number. Through `[patch.crates-io]`, `candle-transformers` and
 the rest of the candle ecosystem work unchanged, and one patch serves the CPU, CUDA, ROCm, Vulkan, Metal and
@@ -68,6 +73,44 @@ Cargo features of `candle-core` (`candle-nn` forwards `flash-attn`, `turbo-quant
 | `cuda`, `cudnn`, `nccl` | off | CUDA backend, cuDNN, NCCL |
 | `metal`, `metal-debug-labels` | off | Metal backend |
 | `mkl`, `accelerate`, `ug` | off | as in candle |
+
+## Python binding (CUDA / ROCm / Vulkan)
+
+The `candle-accel-ffi` crate exposes a small C ABI and the `candle_accel`
+Python package wraps it with `ctypes`.  It can enumerate the compiled/runtime
+backends and run a verified f32 matmul on CUDA, ROCm, Vulkan or CPU:
+
+```bash
+cargo build --release -p candle-accel-ffi --features cuda   # or rocm / vulkan
+export PYTHONPATH="$PWD/python"
+export CANDLE_ACCEL_LIB="$PWD/target/release/libcandle_accel_ffi.so"
+python -m candle_accel info
+python -m candle_accel benchmark --backend auto --size 1024 --iters 20 --require-gpu
+```
+
+```python
+import candle_accel
+import numpy as np
+
+a = np.random.default_rng(0).standard_normal((512, 512), dtype=np.float32)
+b = np.random.default_rng(1).standard_normal((512, 512), dtype=np.float32)
+c = candle_accel.matmul(a, b, backend="auto")
+report = candle_accel.benchmark_matmul(backend="auto", m=1024, iters=20)
+assert report["max_abs_err"] < 1e-3
+```
+
+`scripts/build_and_test_python.sh` builds the selected backend and runs the
+Python tests.  On WSL2, `scripts/wsl2_gpu_validate.sh` uses an out-of-tree
+Cargo target and the WSL driver libraries (`/usr/lib/wsl/lib`) to validate
+CUDA from Python:
+
+```bash
+scripts/wsl2_gpu_validate.sh --features cuda --backend cuda --size 1024 --iters 20
+```
+
+On Vulkan the Python package defaults `CANDLE_VULKAN_NATIVE=1` so discrete GPUs
+do not silently stay on the CPU heuristic.  See
+[python/README.md](python/README.md).
 
 ## ROCm / HIP backend (`rocm` feature)
 

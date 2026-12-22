@@ -264,6 +264,10 @@ jobs:
         if: "!cancelled() && matrix.name == 'linux-cpu'"
         timeout-minutes: 30
         run: .github/scripts/backend-tests.sh cpu out types
+      - name: Python FFI binding (CPU + available GPU backend)
+        if: "!cancelled() && steps.build.outcome == 'success' && matrix.backend != 'metal'"
+        timeout-minutes: 20
+        run: .github/scripts/backend-tests.sh "${{ matrix.backend }}" out python-ffi
 
       # ── scope: say plainly what this job covered (a skipped stage is not a pass) ──
       - name: CUDA architecture sweep (one architecture per kernel branch, derived from the sources and the toolkit)
@@ -295,10 +299,10 @@ jobs:
         if: always()
         run: |
           case "${{ matrix.kind }}" in
-            run)        msg="build + every non-ignored test on this runner's device (${{ matrix.backend }}). NOT RUN: real CUDA / ROCm / Windows-GPU execution" ;;
-            build)      msg="build + device probe. NOT RUN: tests (no software Vulkan driver on this runner)" ;;
-            rocm-build) msg="real hipcc build of every kernel (ROCm ${{ matrix.rocm }}, $CANDLE_ROCM_ARCHS) and test binaries linked against amdhip64 + rocBLAS. NOT RUN: any test, any kernel on a GPU (no AMD GPU)" ;;
-            cuda-check) msg="type check with a real nvcc kernel build (CUDA ${{ matrix.cuda || 'apt' }}, sm_${{ matrix.cuda_cap || '80' }}) + a kernel compile for every GPU-architecture branch the toolkit supports. NOT RUN: any test, any kernel on a GPU, the NVRTC kernels (no NVIDIA GPU)" ;;
+            run)        msg="build + every non-ignored test on this runner's device (${{ matrix.backend }}) + Python FFI. NOT RUN: real CUDA / ROCm / Windows-GPU execution" ;;
+            build)      msg="build + device probe + Python FFI. NOT RUN: tests (no software Vulkan driver on this runner)" ;;
+            rocm-build) msg="real hipcc build of every kernel (ROCm ${{ matrix.rocm }}, $CANDLE_ROCM_ARCHS), test binaries linked against amdhip64 + rocBLAS, Python FFI CPU fallback. NOT RUN: any test, any kernel on a GPU (no AMD GPU)" ;;
+            cuda-check) msg="type check with a real nvcc kernel build (CUDA ${{ matrix.cuda || 'apt' }}, sm_${{ matrix.cuda_cap || '80' }}), a kernel compile for every GPU-architecture branch, Python FFI CPU fallback. NOT RUN: any test, any kernel on a GPU, the NVRTC kernels (no NVIDIA GPU)" ;;
           esac
           echo "::notice title=scope ${{ matrix.name }}::$msg"
           if [ -f out/summary.md ]; then cat out/summary.md >> "$GITHUB_STEP_SUMMARY"; fi

@@ -10,11 +10,11 @@ BACKEND="$1"; OUT="$(mkdir -p "$2" && cd "$2" && pwd)"; export OUT; PHASE="$3"
 # hip-sys, hip-runtime and candle-rocm link ROCm, so they are only built where it is installed. candle-flash-attn has no
 # `metal` feature. `--features default` for cpu: an empty array breaks `set -u` in the bash 3.2 of macOS.
 case "$BACKEND" in
-  cpu)    FEAT=(--features default); PKGS=(candle-core candle-nn candle-flash-attn) ;;
+  cpu)    FEAT=(--features default); PKGS=(candle-core candle-nn candle-flash-attn candle-accel-ffi) ;;
   metal)  FEAT=(--features metal);   PKGS=(candle-core candle-nn) ;;
-  vulkan) FEAT=(--features vulkan);  PKGS=(candle-core candle-nn candle-flash-attn) ;;
-  cuda)   FEAT=(--features cuda);    PKGS=(candle-core candle-nn candle-flash-attn) ;;
-  rocm)   FEAT=(--features rocm);    PKGS=(candle-core candle-nn candle-flash-attn candle-rocm hip-sys hip-runtime) ;;
+  vulkan) FEAT=(--features vulkan);  PKGS=(candle-core candle-nn candle-flash-attn candle-accel-ffi) ;;
+  cuda)   FEAT=(--features cuda);    PKGS=(candle-core candle-nn candle-flash-attn candle-accel-ffi) ;;
+  rocm)   FEAT=(--features rocm);    PKGS=(candle-core candle-nn candle-flash-attn candle-accel-ffi candle-rocm hip-sys hip-runtime) ;;
   *) echo "unknown backend $BACKEND"; exit 2 ;;
 esac
 SEL=(); for p in "${PKGS[@]}"; do SEL+=(-p "$p"); done
@@ -129,6 +129,25 @@ candle-nn)
   ;;
 candle-flash-attn)
   suite candle-flash-attn
+  ;;
+python-ffi)
+  if [ "$BACKEND" = metal ]; then
+    echo "candle-accel-ffi has no metal feature"; exit 0
+  fi
+  if [ "$BACKEND" = cpu ]; then
+    run build-python-ffi cargo build --release -p candle-accel-ffi
+  else
+    run build-python-ffi cargo build --release -p candle-accel-ffi --features "$BACKEND"
+  fi
+  case "$(uname -s)" in
+    Darwin) lib="$PWD/target/release/libcandle_accel_ffi.dylib" ;;
+    MINGW*|MSYS*|CYGWIN*) lib="$PWD/target/release/candle_accel_ffi.dll" ;;
+    *) lib="$PWD/target/release/libcandle_accel_ffi.so" ;;
+  esac
+  py=python3; command -v "$py" >/dev/null 2>&1 || py=python
+  "$py" -c 'import numpy' >/dev/null 2>&1 || "$py" -m pip install --quiet numpy
+  run python-ffi env CANDLE_ACCEL_LIB="$lib" PYTHONPATH="$PWD/python" \
+    "$py" -m unittest discover -s python/tests -v
   ;;
 reports)
   # Report-only tests, they never fail: the measurement line is what proves they ran.

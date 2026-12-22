@@ -1,0 +1,26 @@
+[package]
+name = "candle-accel-ffi"
+version = "0.1.0"
+edition = "2021"
+description = "C ABI and CLI for CUDA/ROCm/Vulkan accelerated matmul from Python"
+license = "Apache-2.0"
+repository = "https://github.com/Qntology/candle-rocm-vulkan"
+
+[lib]
+name = "candle_accel_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "candle-accel-probe"
+path = "src/main.rs"
+
+[features]
+default = []
+cuda = ["candle-core/cuda"]
+rocm = ["candle-core/rocm"]
+vulkan = ["candle-core/vulkan"]
+
+[dependencies]
+candle-core = { path = "../candle-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
